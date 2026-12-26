@@ -13,7 +13,11 @@ const tuned = store.get('tune', {});
 if (store.get('opt', {}).pace === undefined && tuned.gameSpeed) { delete tuned.gameSpeed; store.set('tune', tuned); } // temponappi korvaa vanhan nopeussäädön
 Object.assign(TUNE, tuned);
 const saved = store.get('opt', {});
-const opt = { four: ['ja-murant', 'james-herrden', 'pitka-pena', 'jyka'], outfit: 'green', level: 1, pace: 0, lefty: false, sound: true, ...saved };
+const opt = { four: [], outfit: 'green', level: 1, pace: 0, lefty: false, sound: true, ...saved };
+// Tallennetussa joukkueessa voi olla poistettuja pelaajia: tyhjät paikat täytetään muilla
+const known = (ids) => ids?.length === 4 && ids.every(playerById);
+opt.four = [0, 1, 2, 3].map((i) => [].concat(opt.four)[i]).map((id, i, a) => (playerById(id) && a.indexOf(id) === i ? id : null));
+for (const p of PLAYERS) if (!opt.four.includes(p.id) && opt.four.includes(null)) opt.four[opt.four.indexOf(null)] = p.id;
 const saveOpt = () => store.set('opt', opt);
 
 /* ---------- ruutu: pystyasennossa peli käännetään, jotta se on aina vaakana ---------- */
@@ -74,7 +78,7 @@ function results() {
   if (mode !== 'play') return; mode = 'over'; input.enabled = false; store.set('played', store.get('played', 0) + 1);
   const win = S.score[0] > S.score[1], T = R.teams; $('resT').textContent = win ? 'VOITTO!' : 'TAPPIO'; $('resS').textContent = `${T[0].name} ${S.score[0]} – ${S.score[1]} ${T[1].name}`;
   $('resB').innerHTML = '<tr><th></th><th>Pisteet</th><th>Heitot</th><th>Donkit</th><th>Kolmoset</th><th>Torjunnat</th><th>Riistot</th></tr>' + S.p.map((p) => `<tr><td><i style="background:${T[p.team].col}"></i>${R.names[p.i]}</td><td><b>${p.box.pts}</b></td><td>${p.box.fgm}/${p.box.fga}</td><td>${p.box.dunk}</td><td>${p.box.three}</td><td>${p.box.blk}</td><td>${p.box.stl}</td></tr>`).join('');
-  $('next').textContent = win ? 'Uudet vastustajat' : 'Uusinta'; show('over');
+  $('next').textContent = win && canDraw ? 'Uudet vastustajat' : 'Uusinta'; show('over');
 }
 
 export function frame(now) {
@@ -98,7 +102,7 @@ export function frame(now) {
     if (mode === 'play') {
       const me = S.p[S.ctrl], has = S.ball.owner === me.i, mine = S.ball.owner >= 0 && S.p[S.ball.owner].team === 0;
       const ready = has ? 0 : thumbReady(S, me); // peukalo syttyy nappiin
-      input.draw(R.g, has ? { shoot: 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? 'PIVOT' : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
+      input.draw(R.g, has ? { shoot: me.moves?.shot === 'floater' ? 'FLOATERI' : 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? 'PIVOT' : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
       if (hintT > 0 && !R.cam.cine) { hintT -= raw; hint(12 - hintT); }
     }
   }
@@ -114,7 +118,7 @@ PLAYERS.forEach((p) => {
   const b = document.createElement('button'); b.className = 'card'; b.innerHTML = `<canvas width="176" height="300"></canvas><strong>${p.name}</strong><span>#${p.num}</span>`;
   b.onclick = () => { // jos pelaaja on jo kentällä, paikat vaihtuvat
     const at = opt.four.indexOf(p.id); if (at >= 0) opt.four[at] = opt.four[slot]; opt.four[slot] = p.id; saveOpt(); au.unlock(); au.play('ui'); if (at < 0) slot = (slot + 1) % 4; mark(p.id); };
-  $('roster').append(b); figs.push(Object.assign(fig(b.firstChild, 176, 300, 122, 84, 290), { b, p }));
+  $('roster').append(b); figs.push(Object.assign(fig(b.firstChild, 176, 300, 114, 84, 290), { b, p }));
 });
 // Päälaen korkeus hiuksineen: muotokuvaa lasketaan, jos pää ei muuten mahdu nappiin
 const headTop = (L) => 1.4 * L.height + 0.06 + L.neck + 0.262 * L.head * (0.55 + 0.45 * L.height) * (0.98 + L.faceH * (1.26 + Math.max(0, L.hairVol - 1) * 0.5 + L.tuft * 0.55));
@@ -132,10 +136,16 @@ function mark(show = opt.four[slot]) {
 function drawCards(dt) {
   for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.translate(f.x, f.h < 200 ? Math.max(f.y, headTop(f.p.look) * k + 8) : f.y); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on ? 'happy' : 'calm' }); }
 }
-const newFoes = () => { opt.four = [...opt.four.slice(0, 2), ...shuffled().filter((id) => !opt.four.slice(0, 2).includes(id)).slice(0, 2)]; saveOpt(); };
+const canDraw = PLAYERS.length > 4; // neljällä pelaajalla vastustajat ovat aina samat
+const newFoes = () => { // ainakin toinen vastustaja vaihtuu
+  const me = opt.four.slice(0, 2), old = opt.four.slice(2); if (!canDraw) return;
+  const rest = shuffled().filter((id) => !me.includes(id)), i = rest.findIndex((id) => !old.includes(id));
+  opt.four = [...me, rest[i], ...rest.filter((_, k) => k !== i).slice(0, 1)]; saveOpt();
+};
 const paceBtns = document.querySelectorAll('.pace'), paceLabel = () => { for (const b of paceBtns) b.textContent = 'Tempo: ' + PACES[opt.pace][0]; };
 for (const b of paceBtns) b.onclick = () => { opt.pace = (opt.pace + 1) % PACES.length; saveOpt(); au.unlock(); au.play('ui'); paceLabel(); };
 $('play').onclick = start;
+$('dice').hidden = !canDraw;
 $('dice').onclick = () => { newFoes(); au.unlock(); au.play('ui'); mark(); };
 $('swap').onclick = () => { opt.outfit = opt.outfit === 'green' ? 'white' : 'green'; saveOpt(); au.unlock(); au.play('ui'); mark(); };
 $('level').onclick = (e) => { if (e.target.dataset.v) { opt.level = +e.target.dataset.v; saveOpt(); au.unlock(); au.play('ui'); mark(); } };
@@ -174,7 +184,7 @@ export const dbg = { get S() { return S; }, R, input, start, get mode() { return
 if (new URLSearchParams(location.search).has('dbg')) window.dbg = dbg;
 function boot(d) {
   layout(); mark(); document.fonts?.ready.then(() => mark());
-  if (d && d.S && d.S.meta?.four && d.S.phase !== 'over') { setup(d.S.meta.four, d.S.meta.outfit, 0, 1); S = d.S; prev = snap(S); mode = 'pause'; show('paused'); } else demo();
+  if (d && d.S && known(d.S.meta?.four) && d.S.phase !== 'over') { setup(d.S.meta.four, d.S.meta.outfit, 0, 1); S = d.S; prev = snap(S); mode = 'pause'; show('paused'); } else demo();
   if (!window.__manual) requestAnimationFrame(function f(t) { requestAnimationFrame(f); frame(t); });
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => (mode === 'play' || mode === 'pause' ? { S } : {}));

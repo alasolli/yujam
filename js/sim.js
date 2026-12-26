@@ -25,9 +25,10 @@ export const hoopX = (s, team) => sideOf(s, team) * C.hoopX;
 export const mateOf = (i) => i ^ 1; // 0,1 = joukkue 0; 2,3 = joukkue 1
 export const distHoop = (s, p) => hyp(p.x - hoopX(s, p.team), p.y - C.hoopY);
 export const isThree = (s, x, y, team) => Math.abs(y - C.hoopY) > C.corner || hyp(x - hoopX(s, team), y - C.hoopY) > C.three;
-export const dunkRange = (p) => TUNE.dunkRange * (0.45 + 0.1 * p.st.dnk) + (p.fire ? 1 : 0);
+export const dunkRange = (p) => p.moves?.shot === 'floater' ? 4.2 : TUNE.dunkRange * (0.45 + 0.1 * p.st.dnk) + (p.fire ? 1 : 0);
 export const jumpV = (p) => Math.sqrt(2 * TUNE.gravity * TUNE.jumpHeight * (0.8 + 0.035 * p.st.blk));
 // Heittohyppy: syväkyykystä ponnistetaan korkeammalle
+const floats = (p) => p.moves?.shot === 'floater';
 const shotV = (p) => jumpV(p) * (p.moves?.shot === 'squat' ? 1.12 : 1);
 // Yksikätinen kuljettaja: vahvalle puolelle vähän nopeampi, heikolle selvästi hitaampi
 export const strongY = (s, p) => (p.moves?.hand === 'R' ? -1 : 1) * sideOf(s, p.team); // vahvan puolen suunta y-akselilla
@@ -97,6 +98,7 @@ function startShot(s, p, inp) {
   const h = hoopX(s, p.team), d = distHoop(s, p), side = Math.sign(h);
   p.face = Math.sign(h - p.x) || side;
   const toward = (p.vx * (h - p.x) + p.vy * (C.hoopY - p.y)) > 0;
+  if (floats(p)) return floater(s, p, h, d);
   const rng = dunkRange(p);
   const turbo = inp.turbo && (p.turbo > 0.04 || p.fire);
   const behind = (p.x - h) * side > 0.25;
@@ -117,6 +119,16 @@ function jumpShot(s, p) {
   p.vz = shotV(p); p.vx *= 0.35; p.vy *= 0.35;
   emit(s, 'jump', { i: p.i });
 }
+// Floater: ponnistus suoraan juoksusta, vauhti säilyy ilmassa mutta ei vie korin ohi. Paikaltaankin otetaan pieni vauhtiaskel.
+function floater(s, p, h, d) {
+  const ux = (h - p.x) / (d || 1), uy = (C.hoopY - p.y) / (d || 1), v = Math.max(0, p.vx * ux + p.vy * uy);
+  p.run = clamp(v / 6, 0, 1); p.sx = p.x; p.sy = p.y; // kolmosen ratkaisee ponnistuspaikka
+  setState(p, 'shot'); p.vz = shotV(p);
+  const go = Math.min(Math.max(2, v * 0.7), Math.max(0, (d - 1.2) / (2 * apexT(p))));
+  p.vx = p.vx * 0.2 + ux * go * 0.9; p.vy = p.vy * 0.2 + uy * go * 0.9;
+  emit(s, 'jump', { i: p.i });
+}
+const shotFrom = (s, p, layup) => (floats(p) && !layup ? isThree(s, p.sx, p.sy, p.team) : isThree(s, p.x, p.y, p.team));
 export const apexT = (p) => shotV(p) / TUNE.gravity;
 
 function startDunk(s, p, d, alley) {
@@ -134,14 +146,16 @@ function startDunk(s, p, d, alley) {
   emit(s, 'takeoff', { i: p.i, far });
 }
 
+export const FLOAT = { still: -0.16, run: 0.08, block: 0.12 }; // osumatarkkuus paikaltaan, lisä täydestä vauhdista, torjunnan vaikeus
 function shotChance(s, p, d, q, layup) {
-  const three = isThree(s, p.x, p.y, p.team);
+  const three = shotFrom(s, p, layup), fl = floats(p) && !layup;
   const dd = three ? Math.max(d, C.three + 0.1) : d;
   let c = layup ? 0.8 : dd < 3 ? 0.62 : dd < C.three ? 0.56 : dd < 7.6 ? 0.45 : Math.max(0.03, 0.45 - (dd - 7.6) * 0.075);
   c += (p.st.sht - 5) * (layup ? 0.01 : 0.028);
   if (!layup) c += (q - 0.5) * 2 * TUNE.timingWeight;
   const o = nearestOpp(s, p);
-  if (o.d < 1.9 && o.p.state !== 'fallen') c -= (1.9 - o.d) * (o.p.z > 0.3 ? 0.3 : 0.14) * (layup ? 0.7 : 1);
+  if (o.d < 1.9 && o.p.state !== 'fallen') c -= (1.9 - o.d) * (o.p.z > 0.3 ? 0.3 : 0.14) * (layup ? 0.7 : fl ? 0.45 : 1); // floater nousee puolustajan yli
+  if (fl) c += FLOAT.still + FLOAT.run * (p.run || 0);
   if (layup && p.moves?.finish === 'hook') c += 0.07;
   if (p.seal > 0) c += o.d < 1.9 && o.p.state !== 'fallen' ? (1.9 - o.d) * 0.1 : 0; // pivotin jälkeen puolustaja on selän takana
   if (p.fire) c += 0.3;
@@ -151,7 +165,7 @@ function shotChance(s, p, d, q, layup) {
 }
 function release(s, p, q, layup) {
   const h = hoopX(s, p.team), d = distHoop(s, p), b = s.ball;
-  const three = isThree(s, p.x, p.y, p.team);
+  const three = shotFrom(s, p, layup), fl = floats(p) && !layup;
   const hook = layup && p.moves?.finish === 'hook';
   const make = rnd(s) < shotChance(s, p, d, q, layup);
   b.x = p.x + p.face * 0.22; b.y = p.y; b.z = p.z + REACH + 0.1;
@@ -162,9 +176,9 @@ function release(s, p, q, layup) {
     tx += Math.cos(a) * o; ty += Math.sin(a) * o;
   }
   const dist = hyp(tx - b.x, ty - b.y);
-  const top = Math.max(C.rimZ, b.z) + (hook ? 0.95 : layup ? 0.35 : 0.75 + dist * 0.17);
+  const top = Math.max(C.rimZ, b.z) + (hook ? 0.95 : fl ? 1.5 + dist * 0.17 : layup ? 0.35 : 0.75 + dist * 0.17);
   const vz = Math.sqrt(2 * BG * (top - b.z)), T = vz / BG + Math.sqrt((2 * (top - C.rimZ)) / BG);
-  Object.assign(b, { state: 'shot', owner: -1, vx: (tx - b.x) / T, vy: (ty - b.y) / T, vz, age: 0, sure: make, by: p.i, pts: three ? 3 : 2, kind: layup ? 'layup' : 'jump', d, tried: 0, touched: false, fire: !!p.fire, q });
+  Object.assign(b, { state: 'shot', owner: -1, vx: (tx - b.x) / T, vy: (ty - b.y) / T, vz, age: 0, sure: make, by: p.i, pts: three ? 3 : 2, kind: layup ? 'layup' : fl ? 'float' : 'jump', d, tried: 0, touched: false, fire: !!p.fire, q });
   p.box.fga++;
   p.released = true;
   p.t = 0; p.state = 'follow';
@@ -176,7 +190,7 @@ function pass(s, p, inp) {
   if (m.state === 'fallen' || m.state === 'dunk') return false;
   const md = distHoop(s, m), side = sideOf(s, m.team);
   const dist = hyp(m.x - p.x, m.y - p.y);
-  const alley = inp.turbo && md < dunkRange(m) * 0.95 && md > 0.5 && dist > 2 && m.z === 0 && (hoopX(s, m.team) - m.x) * side > 0.1;
+  const alley = inp.turbo && !floats(m) && md < dunkRange(m) * 0.95 && md > 0.5 && dist > 2 && m.z === 0 && (hoopX(s, m.team) - m.x) * side > 0.1;
   p.face = Math.sign(m.x - p.x) || p.face;
   Object.assign(b, { state: 'pass', owner: -1, x: p.x + p.face * 0.4, y: p.y, z: p.z + 1.5, to: m.i, by: p.i, age: 0, tried: 0, alley, sure: false });
   if (alley) {
@@ -568,7 +582,7 @@ function stepBall(s) {
       if (o.team === shooter.team || o.state !== 'block' || (b.tried >> o.i) & 1) continue;
       if (hyp(o.x + o.face * 0.25 - b.x, o.y - b.y, o.z + 2.4 - b.z) < 0.72) {
         b.tried |= 1 << o.i;
-        if (rnd(s) < TUNE.blockChance + (o.st.blk - 6) * 0.04 - (shooter.seal > 0 ? 0.25 : 0)) {
+        if (rnd(s) < TUNE.blockChance + (o.st.blk - 6) * 0.04 - (shooter.seal > 0 ? 0.25 : 0) - (b.kind === 'float' ? FLOAT.block : 0)) {
           o.box.blk++; emit(s, 'block', { i: o.i, on: shooter.i });
           if (!shooter.fire) shooter.streak = 0;
           const k = o.face || 1; loose(s, k * rr(s, 3, 6.5), rr(s, -3, 3), rr(s, 1, 4)); return;

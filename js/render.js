@@ -40,6 +40,7 @@ export class Renderer {
           this.sparks(side * C.hoopX, C.hoopY - 0.2, C.rimZ, 22, ['#fff', '#ffe14a', col]);
           this.call(e.alley ? 'ALLEY-OOP!' : (e.far > 0.75 ? ['JÄRKYTTÄVÄ!', 'LENTOKONE!', 'HUIKEA!'] : ['JYSÄYTYS!', 'DONKKI!', 'PAM!'])[(s.t * 7 | 0) % 3], '#fff', 1);
         } else if (e.kind === 'layup' && p.moves?.finish === 'hook') this.call('KOUKKU!', '#fff', 0.75, 0.9);
+        else if (e.kind === 'float') this.call(e.pts === 3 ? 'KOLMOSFLOATERI!' : 'FLOATERI!', e.pts === 3 ? '#ffe14a' : '#fff', e.pts === 3 ? 0.85 : 0.75, 0.9);
         else if (e.pts === 3) this.call(e.d > 9 ? 'KAUKAA!' : 'KOLMONEN!', '#ffe14a', 0.9);
         const w = this.proj(side * C.hoopX, C.hoopY, C.rimZ);
         this.parts.push({ txt: '+' + e.pts, x: side * (C.hoopX - 0.9), y: C.hoopY, z: C.rimZ + 0.5, vx: 0, vy: 0, vz: 1.2, g: 0, life: 1.1, t: 0, col });
@@ -232,7 +233,7 @@ export class Renderer {
         const f = v > 1 ? 2.5 + v * 0.12 : 2; const o = an.drib; an.drib = (an.drib + dt * f) % 1; if (o < 0.5 && an.drib >= 0.5) this.onDribble();
         const u = Math.abs(an.drib * 2 - 1), h = 0.17 + (0.8 * H - 0.17) * (1 - (1 - u) * (1 - u) * 1) ; an.dribY = 0.3 + 0.2 * (1 - u);
         ball = { x: 0.5 + v * 0.02, y: -h };
-      } else ball = p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' && p.moves?.finish !== 2 && p.moves?.finish !== 'power' ? 'hand' : 'both';
+      } else ball = p.state === 'shot' && p.moves?.shot === 'floater' ? 'hand' : p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' && p.moves?.finish !== 2 && p.moves?.finish !== 'power' ? 'hand' : 'both';
     } else an.dribY = 0.4;
     const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked', 'dip', 'pivot', 'bumped'].includes(p.state) || (p.state === 'layup' && p.moves?.finish === 'hook');
     const T = poseFor(p, an, s), weak = p.moves?.hand && (p.moves?.hand === 'R') !== (p.face > 0) && (has || p.state === 'follow'); // kuljettava käsi onkin kauempi

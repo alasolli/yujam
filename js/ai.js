@@ -59,6 +59,7 @@ function withBall(s, p, a, out, tick, sk) {
       if (pivotReady(s, p) && !p.cd && o.d < 1.5 && R < 0.4) { out.special = true; return out; }
       if (d < range && p.turbo > 0.06 && (!front || fd > d * 0.9 ? R < 0.6 : R < 0.075 * sk)) { out.turbo = !(p.moves?.finish === 'hook' && d < 2.8 && rnd(s) < 0.75); out.shoot = true; a.press = 1; aim(p, hx, out); return out; }
       if (d < 2.2 && R < 0.5) { out.shoot = true; aim(p, hx, out); return out; }
+      if (p.moves?.shot === 'floater' && d < 7.2 && hyp(p.vx, p.vy) > 4 && R < (d < 5 ? 0.3 : 0.1)) { out.shoot = true; aim(p, hx, out); return out; } // floater täydestä vauhdista
       const three = isThree(s, p.x, p.y, p.team), open = o.d > 1.35;
       const good = (p.st.sht - 2) / 8;
       if (three && d < 7.4 && open && R < 0.6 * good * (p.fire ? 2.5 : 1)) { out.shoot = true; return out; }

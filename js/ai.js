@@ -1,5 +1,5 @@
 // Tekoäly käyttää täsmälleen samaa ohjainta kuin ihminen: palauttaa suunnan ja napit.
-import { C, DT, rnd, clamp, hyp, sideOf, hoopX, mateOf, distHoop, nearestOpp, dunkRange, apexT, isThree, strongY, pivotReady } from './sim.js';
+import { C, DT, rnd, clamp, hyp, sideOf, hoopX, mateOf, distHoop, nearestOpp, dunkRange, apexT, isThree, strongY, pivotReady, tentReady } from './sim.js';
 
 const SKILL = [0.5, 0.85, 1.2];
 
@@ -40,6 +40,7 @@ function withBall(s, p, a, out, tick, sk) {
   }
   a.rel = 0;
   if (p.state === 'dip') { out.shoot = true; return out; }
+  if (p.state === 'turn') { out.shoot = p.t > 0.5; return out; }
   if (p.state === 'pivot') { out.shoot = p.t > 0.4; out.turbo = p.turbo > 0.1; return out; }
   const hx = hoopX(s, p.team), side = Math.sign(hx), d = distHoop(s, p), o = nearestOpp(s, p);
   const m = s.p[mateOf(p.i)], mo = nearestOpp(s, m), md = distHoop(s, m);
@@ -51,23 +52,24 @@ function withBall(s, p, a, out, tick, sk) {
     if (f > 0 && f < fd && l < 1.1) { fd = f; front = q; }
   }
   if (tick) {
-    a.wantTurbo = p.turbo > 0.25 && (d < 7.5 || !front) ;
+    a.wantTurbo = p.turbo > 0.25 && (d < (p.moves?.mind === 'scorer' ? 10 : 7.5) || !front) ;
     if (rnd(s) < 0.12) a.lane = rnd(s) < 0.5 ? -1 : 1;
     if (s.phase === 'live' && p.state === 'move') {
       const R = rnd(s), urgent = s.shotClock < 2.5 || s.clock < 1.2;
       const range = dunkRange(p);
       if (pivotReady(s, p) && !p.cd && o.d < 1.5 && R < 0.4) { out.special = true; return out; }
+      if (tentReady(s, p) && R < 0.32) { out.shoot = true; aim(p, hx, out); return out; }
       if (d < range && p.turbo > 0.06 && (!front || fd > d * 0.9 ? R < 0.6 : R < 0.075 * sk)) { out.turbo = !(p.moves?.finish === 'hook' && d < 2.8 && rnd(s) < 0.75); out.shoot = true; a.press = 1; aim(p, hx, out); return out; }
       if (d < 2.2 && R < 0.5) { out.shoot = true; aim(p, hx, out); return out; }
       if (p.moves?.shot === 'floater' && d < 7.2 && hyp(p.vx, p.vy) > 4 && R < (d < 5 ? 0.3 : 0.1)) { out.shoot = true; aim(p, hx, out); return out; } // floater täydestä vauhdista
       const three = isThree(s, p.x, p.y, p.team), open = o.d > 1.35;
-      const good = (p.st.sht - 2) / 8;
+      const scorer = p.moves?.mind === 'scorer', good = ((p.st.sht - 2) / 8) * (p.moves?.finish === 'scoop' ? 0.8 : 1) * (scorer ? 2 : 1); // ajaa mieluummin korin alle
       if (three && d < 7.4 && open && R < 0.6 * good * (p.fire ? 2.5 : 1)) { out.shoot = true; return out; }
       if (!three && d > 3 && open && R < 0.3 * good) { out.shoot = true; return out; }
       if (p.fire && d < 9 && R < 0.3) { out.shoot = true; return out; }
       if (urgent && R < 0.7) { out.shoot = true; return out; }
       const R2 = rnd(s);
-      if (m.state === 'move' && mo.d > 1.6 && (md < d - 1.5 || o.d < 1.1) && R2 < 0.24) { out.pass = true; out.turbo = md < dunkRange(m) && R2 < 0.12 * sk; return out; }
+      if (m.state === 'move' && mo.d > 1.6 && (md < d - 1.5 || o.d < 1.1) && R2 < (scorer ? 0.12 : 0.24)) { out.pass = true; out.turbo = md < dunkRange(m) && R2 < 0.12 * sk; return out; }
       if (o.d < 1.35 && R2 > 1 - 0.1 * sk && !p.cd) { out.special = true; }
     }
   }
@@ -122,7 +124,7 @@ function defend(s, p, a, out, tick, sk) {
     if (bh.t > a.react && near && p.state === 'move') { out.shoot = true; a.react = 9; }
     if (bh.state === 'dunk') go(p, ownX - Math.sign(ownX) * 0.7, C.hoopY, out, true, 0.1);
   } else a.react = 0;
-  if (tick && d < 1.3 && (bh.state === 'move' || bh.state === 'pivot') && b.state === 'held' && !p.cd) {
+  if (tick && d < 1.3 && (bh.state === 'move' || bh.state === 'pivot' || bh.state === 'turn') && b.state === 'held' && !p.cd) {
     const R = rnd(s);
     if (p.moves?.trick && !p.trickCd && distHoop(s, bh) < 4.5 && R < 0.2) out.pass = true;
     else if (R < 0.055 * sk && p.turbo > 0.5) { out.pass = true; out.turbo = true; out.x = bh.x - p.x || 0.1; }

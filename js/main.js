@@ -1,5 +1,5 @@
 import { TUNE, DEFAULTS, KNOBS, PACES } from './tuning.js';
-import { newGame, step, DT, THUMB, thumbReady, pivotReady } from './sim.js';
+import { newGame, step, DT, THUMB, thumbReady, pivotReady, tentReady } from './sim.js';
 import { think } from './ai.js';
 import { PLAYERS, OUTFITS, playerById } from './characters.js';
 import { Renderer, TEXT } from './render.js';
@@ -42,7 +42,7 @@ const snap = (s) => ({ p: s.p.map((p) => [p.x, p.y, p.z]), b: [s.ball.x, s.ball.
 function setup(four, outfit, human, seed) {
   const pl = four.map(playerById), T = [OUTFITS[outfit], OUTFITS[outfit === 'green' ? 'white' : 'green']];
   S = newGame({ stats: pl.map((c) => c.st), moves: pl.map((c) => c.moves), seed, human, level: opt.level });
-  R.teams = T; R.chars = pl; R.names = pl.map((c) => c.name); R.calls = []; R.parts = []; R.cam.x = 0; prev = snap(S); acc = 0; S.meta = { four: [...four], outfit };
+  R.teams = T; R.chars = pl; R.names = pl.map((c) => c.name); R.calls = []; R.parts = []; R.say = null; R.cam.x = 0; prev = snap(S); acc = 0; S.meta = { four: [...four], outfit };
 }
 const shuffled = () => PLAYERS.map((p) => [Math.random(), p.id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 function demo() { mode = 'menu'; setup(shuffled().slice(0, 4), 'green', -1, Date.now() | 0); show('menu'); mark(); input.enabled = false; }
@@ -68,10 +68,12 @@ function onEvents() {
     else au.play(e.type, e);
     if (e.type === 'shoot' && e.q > 0.82 && S.p[e.i].team === 0) au.play('perfect');
     if (HIT[e.type]) { stop = Math.max(stop, HIT[e.type][0] * TUNE.slowmo); const me = e.i === S.ctrl || e.to === S.ctrl; if (me) au.buzz(HIT[e.type][1]); }
+    if (e.type === 'tentacle' && e.i === S.ctrl && S.p[e.i].thread) slow = 0.75 * TUNE.slowmo; // oma lonkeroheitto näkyy hidastettuna
     if (e.type === 'over') endT = 1.8;
     if (e.type === 'period') au.play('buzzer');
   }
 }
+R.onRant = () => mode === 'play' && au.play('rant');
 R.onDribble = () => mode === 'play' && au.play('dribble');
 
 function results() {
@@ -102,7 +104,7 @@ export function frame(now) {
     if (mode === 'play') {
       const me = S.p[S.ctrl], has = S.ball.owner === me.i, mine = S.ball.owner >= 0 && S.p[S.ball.owner].team === 0;
       const ready = has ? 0 : thumbReady(S, me); // peukalo syttyy nappiin
-      input.draw(R.g, has ? { shoot: me.moves?.shot === 'floater' ? 'FLOATERI' : 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? 'PIVOT' : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
+      input.draw(R.g, has ? { shoot: me.moves?.shot === 'floater' ? 'FLOATERI' : tentReady(S, me) ? 'LONKERO' : 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? 'PIVOT' : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
       if (hintT > 0 && !R.cam.cine) { hintT -= raw; hint(12 - hintT); }
     }
   }
@@ -129,12 +131,13 @@ function mark(show = opt.four[slot]) {
   const mine = OUTFITS[opt.outfit], theirs = OUTFITS[opt.outfit === 'green' ? 'white' : 'green'];
   figs.forEach((f) => { fitName(f.b.children[1], f.p); const at = opt.four.indexOf(f.p.id); f.on = at >= 0; f.o = at < 0 ? mine : at < 2 ? mine : theirs; f.b.setAttribute('aria-pressed', f.on); f.b.dataset.side = at < 0 ? '' : at < 2 ? 'me' : 'foe'; });
   slots.forEach((f, i) => { f.p = playerById(opt.four[i]); f.o = i < 2 ? mine : theirs; fitName(f.b.children[1], f.p); f.b.setAttribute('aria-pressed', i === slot); f.b.style.background = f.o.ui; f.b.style.color = f.o.uiInk; });
+  for (const f of [...figs, ...slots]) f.an.wide = !!f.p.moves?.rant; // kädet eivät peitä kasvoja
   for (const b of $('level').children) b.setAttribute('aria-pressed', +b.dataset.v === opt.level);
   paceLabel();
   const c = playerById(show); $('stats').innerHTML = `<b>${c.name}</b>` + [['spd', 'Nopeus'], ['sht', 'Heitto'], ['dnk', 'Donkki'], ['blk', 'Torjunta'], ['pwr', 'Voima']].map(([k, n]) => `<label>${n}<i style="--v:${c.st[k] * 10}%"></i></label>`).join('');
 }
 function drawCards(dt) {
-  for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.translate(f.x, f.h < 200 ? Math.max(f.y, headTop(f.p.look) * k + 8) : f.y); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on ? 'happy' : 'calm' }); }
+  for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; an.star = f.on && f.p.moves?.cheer === 'star'; an.tight = 1; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.translate(f.x, f.h < 200 ? Math.max(f.y, headTop(f.p.look) * k + 8) : f.y); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on && !an.star ? 'happy' : 'calm' }); }
 }
 const canDraw = PLAYERS.length > 4; // neljällä pelaajalla vastustajat ovat aina samat
 const newFoes = () => { // ainakin toinen vastustaja vaihtuu

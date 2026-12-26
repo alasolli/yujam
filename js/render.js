@@ -39,7 +39,7 @@ export class Renderer {
   }
 
   /* ---------- vaihtopenkki ---------- */
-  crew(cast) { this.cast = cast; this.slot = []; this.rest = []; this.fresh = null; this.five = null; this.turnK = 0; } // rest[k] = penkillä olevan asento, kuva ja paikka
+  crew(cast) { this.cast = cast; this.slot = []; this.rest = []; this.fresh = null; this.news = []; this.five = null; this.turnK = 0; } // rest[k] = penkillä olevan asento, kuva ja paikka
   sync(s) { // kuka on milläkin paikalla; vaihdossa asento kulkee pelaajan mukana
     if (!s.bench) return;
     for (const p of s.p) if (this.slot[p.i] !== p.k) {
@@ -106,7 +106,7 @@ export class Renderer {
   }
   event(e, s) {
     this.sync(s);
-    if (e.type === 'sub') { if (e.i === s.ctrl && s.p[e.i].team === s.human) this.fresh = { i: e.i, k: e.k, t: 0 }; return; }
+    if (e.type === 'sub') { this.news = this.news.filter((n) => n.i !== e.i).concat({ i: e.i, k: e.k, t: 0 }); if (e.i === s.ctrl && s.p[e.i].team === s.human) this.fresh = { i: e.i, k: e.k, t: 0 }; return; }
     if (e.type === 'seated') { const q = s.bench[e.team], j = q.indexOf(e.k), k = q[j - 1]; if (k != null && !s.out.some((o) => o.k === k)) { const l = seatX(s, e.team, j) < seatX(s, e.team, j - 1); this.five = { ks: l ? [e.k, k] : [k, e.k], t: 0 }; this.sparks((seatX(s, e.team, j) + seatX(s, e.team, j - 1)) / 2, SUBS.bench - 0.1, 1.35, 4, ['#fff', '#ffe14a']); } return; }
     const p = e.i != null ? s.p[e.i] : null, col = p ? this.teams[p.team].ui : '#fff';
     const mine = p && p.team === s.human;
@@ -139,6 +139,8 @@ export class Renderer {
       case 'steal': if (p.moves?.plain && (mine || e.inter)) this.call('PALLO VAIHTOI OMISTAJAA.', '#fff', 0.45, 0.7); break;
       case 'thumb': { this.call('TUOMARI EI NÄHNYT', '#fff', 0.45, 1.2, 0.95); this.hype = 0.8; break; }
       case 'shove': { const q = s.p[e.to]; this.shake = 0.28 * e.pow; this.sparks(q.x, q.y, 1.2, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 5); this.hype = Math.max(this.hype, 0.6); break; }
+      case 'nudge': { const q = s.p[e.to]; this.shake = Math.max(this.shake, 0.12 * e.pow); this.sparks((p.x + q.x) / 2, q.y, 1.25, 4, ['#fff']); break; }
+      case 'whiff': this.puff(p.x, p.y, 3); break;
       case 'stomp': this.shake = Math.max(this.shake, e.hit ? 0.34 : 0.24); this.puff(p.x + p.face * 0.4, p.y, 5); if (e.hit) this.sparks(p.x, p.y, 1, 5, ['#fff', '#ffe14a']); break;
       case 'kin': if (!this.calls.some((c) => c.t < 0.6 && c.delay <= 0)) this.call(KIN_TXT[(s.t * 7 | 0) % KIN_TXT.length], '#ffe14a', 0.6, 1.1); break;
       case 'fooled': this.hype = Math.max(this.hype, 0.6); break;
@@ -359,13 +361,14 @@ export class Renderer {
     } else if (p.state !== 'dunk' && p.state !== 'hang') {
       const F = this.fresh; if (F && ((F.t += raw) > 2 || F.i !== s.ctrl || F.k !== p.k)) this.fresh = null; // juuri kentälle tullut oma pelaaja: iso nuoli, renkaat ja nimi
       const z = this.fresh ? 1 + 1.1 * Math.max(0, 1 - F.t / 0.9) : 1; let by = y - k * 0.12 + Math.sin(this.time * 6) * 2;
-      if (this.fresh) {
+      if (this.fresh) { this.taken = null;
         const [fx, fy] = this.proj(q.x, q.y, 0); for (const d of [0, 0.35, 0.7]) { const u = (F.t - d) / 0.7; if (u < 0 || u > 1) continue; g.globalAlpha = 1 - u; g.lineWidth = k * 0.1 * (1 - u * 0.6); g.strokeStyle = '#ffe14a'; g.beginPath(); g.ellipse(fx, fy, k * (1.9 - 1.25 * u), k * (0.68 - 0.45 * u), 0, 0, TAU); g.stroke(); }
-        const a = Math.min(1, F.t / 0.12, (2 - F.t) / 0.25), fs = Math.max(15, k * 0.3); g.globalAlpha = Math.max(0, a); g.font = `700 ${fs}px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const n = this.names[s.ctrl], w = g.measureText(n).width + fs * 0.9, ny = (by = Math.max(by, fs * 1.8 + k * 0.2 * z)) - k * 0.2 * z - fs * 0.85, nx = clamp(x, w / 2 + 6, W - w / 2 - 6);
+        const a = Math.min(1, F.t / 0.12, (2 - F.t) / 0.25), fs = Math.max(15, k * 0.3); g.globalAlpha = Math.max(0, a); g.font = `700 ${fs}px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const n = this.names[s.ctrl], w = g.measureText(n).width + fs * 0.9, ny = (by = Math.max(by, fs * 1.8 + k * 0.2 * z)) - k * 0.2 * z - fs * 0.85, nx = clamp(x, w / 2 + 6, W - w / 2 - 6); this.taken = [nx - w / 2, ny - fs * 0.68, nx + w / 2, by];
         g.fillStyle = 'rgba(27,19,16,.85)'; g.beginPath(); g.roundRect(nx - w / 2, ny - fs * 0.68, w, fs * 1.36, fs * 0.4); g.fill(); g.fillStyle = '#fff6e2'; g.fillText(n, nx, ny + 1); g.globalAlpha = 1;
       }
       g.fillStyle = '#ffe14a'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - k * 0.17 * z, by - k * 0.2 * z); g.lineTo(x + k * 0.17 * z, by - k * 0.2 * z); g.lineTo(x, by); g.closePath(); g.stroke(); g.fill();
     }
+    this.tags(s, pp, raw);
     // kaveri kuvan ulkopuolella
     const m = pp[mateOf(s.ctrl)], [mx, my] = this.proj(m.x, m.y, 1);
     if (mx < -10 || mx > W + 10) {
@@ -391,7 +394,7 @@ export class Renderer {
         ball = { x: 0.5 + v * 0.02, y: -h };
       } else ball = p.state === 'shot' && p.moves?.shot === 'planted' ? 'far' : p.state === 'shot' && p.moves?.shot === 'floater' ? 'hand' : p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' && p.dk.kind !== 'flip' ? (p.dk.kind === 'legs' && p.t > p.dk.T * 0.47 ? 'far' : 'hand') : p.state === 'layup' && p.moves?.finish !== 2 && p.moves?.finish !== 'power' ? 'hand' : 'both';
     } else an.dribY = 0.4;
-    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked', 'dip', 'pivot', 'turn', 'shoulder', 'fake', 'bumped'].includes(p.state) || (p.state === 'layup' && ['hook', 'tentacle', 'scoop', 'bag'].includes(p.moves?.finish));
+    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked', 'dip', 'pivot', 'turn', 'shoulder', 'fake', 'bumped', 'stumble'].includes(p.state) || (p.state === 'layup' && ['hook', 'tentacle', 'scoop', 'bag'].includes(p.moves?.finish));
     const T = poseFor(p, an, s), weak = p.moves?.hand && (p.moves?.hand === 'R') !== (p.face > 0) && (has || p.state === 'follow'); // kuljettava käsi onkin kauempi
     if (weak && p.state !== 'shot' && ball !== 'both' && !(p.state === 'follow' && p.moves.finish === 2)) { [T.ax, T.bx, T.ay, T.by] = [T.bx, T.ax, T.by, T.ay]; if (ball === 'hand') ball = 'far'; }
     const sq = T.sq, rot = T.rot;
@@ -406,7 +409,7 @@ export class Renderer {
     if (p.fire && Math.random() < dt * 50) this.flame(q, 0.5 + Math.random() * 1.4);
     if (p.boost && Math.random() < dt * 22) this.puff(q.x - p.face * 0.2, q.y, 1);
     if (p.state === 'dunk' && p.dk.far > 0.4) this.ghost(x, y, k, p, an, ch, team);
-    const st = p.state, tt = st === 'thumb' ? p.t : -1, expr = st === 'poked' ? (has ? 'calm' : 'yell') : tt >= 0 ? 'happy' : st === 'bumped' ? 'yell' : st === 'dip' || st === 'pivot' || st === 'shoulder' || st === 'fake' || (st === 'turn' && p.t > TURN.turn) || (p.mom > 0.35 && has) ? 'effort' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.star || (an.cheer && p.moves?.plain) ? 'calm' : an.rant ? 'yell' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost && p.moves?.gait !== 'steady' ? 'effort' : 'calm';
+    const st = p.state, tt = st === 'thumb' ? p.t : -1, expr = st === 'poked' ? (has ? 'calm' : 'yell') : tt >= 0 ? 'happy' : st === 'bumped' || (st === 'stumble' && p.dur > 0.3) ? 'yell' : st === 'dip' || st === 'pivot' || st === 'shoulder' || st === 'fake' || (st === 'turn' && p.t > TURN.turn) || (p.mom > 0.35 && has) ? 'effort' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.star || (an.cheer && p.moves?.plain) ? 'calm' : an.rant ? 'yell' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost && p.moves?.gait !== 'steady' ? 'effort' : 'calm';
     if (isMad(s, p) && p.mad - s.t > MAD.t - 0.8 && Math.random() < dt * 14) for (const d of [-1, 1]) this.parts.push({ puff: 1, x: q.x + d * 0.3, y: q.y - 0.05, z: q.z + 1.62 * ch.look.height, vx: d * (1.6 + Math.random()), vy: 0, vz: 0.9, g: 0, life: 0.45, t: 0, r: 0.09, col: '#ffffff' }); // lyhyt puhahdus korvista
     g.save(); g.translate(x, y); g.scale(k, k);
     let poke = null;
@@ -495,6 +498,19 @@ export class Renderer {
   }
 
   /* ---------- tulostaulu ja huudot ---------- */
+  // Muiden kentälle tulleiden nimet joukkueen väreissä, kuvan ulkopuolella olevan nimi reunassa. Nimet väistävät toisiaan, tulostaulua ja ohjattavan pelaajan nimeä.
+  tags(s, pp, dt) {
+    const { g, W, H } = this, u = Math.min(H / 390, W / 760), full = [[W / 2 - 180 * u, 0, W / 2 + 180 * u, 60 * u], [W - 84, 0, W, 66]]; if (this.fresh && this.taken) full.push(this.taken);
+    this.news = this.news.filter((n) => (n.t += dt) < 2.4 && s.p[n.i].k === n.k); g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const n of this.news) {
+      if (this.fresh && n.i === s.ctrl) continue;
+      const q = pp[n.i], T = this.teams[s.p[n.i].team], [x, y, k] = this.proj(q.x, q.y, q.z + 2.25 * this.chars[n.i].look.height + 0.12);
+      const fs = Math.max(14, k * 0.26), h = fs * 1.36; g.font = `700 ${fs}px ${TEXT}`; const w = g.measureText(this.names[n.i]).width + fs * 0.9, nx = clamp(x, w / 2 + 6, W - w / 2 - 6), at = (v) => [nx - w / 2, v - h / 2, nx + w / 2, v + h / 2];
+      const free = (v) => v > h / 2 + 4 && full.every((r) => { const b = at(v); return b[2] + 4 < r[0] || b[0] - 4 > r[2] || b[3] + 3 < r[1] || b[1] - 3 > r[3]; }), y0 = y - h * 0.6;
+      let ny = null; for (const d of [0, 1, -1, 2, -2, 3, -3, 4, 5]) if (free(y0 + d * h * 0.55)) { ny = y0 + d * h * 0.55; break; } if (ny === null) continue;
+      full.push(at(ny)); g.globalAlpha = clamp(Math.min(n.t / 0.12, (2.4 - n.t) / 0.25), 0, 1); g.fillStyle = T.ui; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.roundRect(nx - w / 2, ny - h / 2, w, h, fs * 0.4); g.fill(); g.stroke(); g.fillStyle = T.uiInk; g.fillText(this.names[n.i], nx, ny + 1); g.globalAlpha = 1;
+    }
+  }
   hud(s, safe, dt) {
     const { g, W, H } = this, u = Math.min(H / 390, W / 760), cx = W / 2, y = 8 + safe.t, w = 128 * u, h = 34 * u;
     g.textBaseline = 'middle'; g.lineJoin = 'round';

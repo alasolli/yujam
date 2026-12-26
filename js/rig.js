@@ -506,6 +506,7 @@ function basePose(p, an, s) {
     case 'poked': if (has) return pose({ hy: 0.82, lean: 0.12, ax: 0.4, ay: 0.2, bx: 0.36, by: 0.24, fx: 0.32, nx: -0.32 });
       return pose({ hy: 0.97, lean: -0.22, tilt: -0.2, fx: 0.32, fy: 0.3, fr: -0.3, nx: -0.3, ny: 0.32, nr: 0.6, ax: 0.42, ay: -0.48, bx: -0.3, by: 0.3 });
     case 'shove': return pose({ hy: 0.76, lean: 0.5, tilt: -0.35, fx: 0.42, nx: -0.45, nr: 0.7, ax: 0.62, ay: -0.02, bx: 0.64, by: 0.06 });
+    case 'stumble': { const w = Math.max(0, 1 - t / (p.dur || 0.5)), q = sin(t * 22); return pose({ hy: 0.76 + 0.06 * (1 - w), lean: 0.62 * w + 0.1, tilt: -0.3 * w, fx: 0.46, fy: 0.12 * Math.max(0, q), nx: -0.4, ny: 0.3 * w, nr: 0.9 * w, ax: 0.5, ay: -0.35 * w + 0.12 * q, bx: -0.42, by: -0.3 * w - 0.12 * q, open: 1 }); } // tasapaino hukassa omasta vauhdista
     case 'fallen': {
       const up = p.dur - t;
       if (up < 0.28) return pose({ hy: 0.5, lean: 0.55, fx: 0.25, nx: -0.2, ax: 0.35, ay: 0.4, bx: 0.3, by: 0.45, rot: 0 });

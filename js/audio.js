@@ -100,6 +100,7 @@ const S = {
   net: () => hit('net', 0.34, 1, 0.25), rim: (e) => { hit('rim', Math.min(0.55, 0.12 + e.v * 0.07)); if (e.v > 6) hit('rattle', 0.14, 1, 0.35, 0.05); }, board: (e) => hit('board', Math.min(0.6, 0.3 + (e.v || 3) * 0.05)),
   dunk: () => { hit('slam', 0.95, 1, 0.5); hit('net', 0.3, 0.92, 0.3, 0.04); }, boom: () => { hit('boom', 1, 1, 0.7); hit('rattle', 0.35, 0.9, 0.5, 0.12); },
   block: () => { hit('slap', 0.75, 0.9, 0.5); hit('thud', 0.35); }, steal: () => hit('slap', 0.55, 1.1), pass: () => hit('palm', 0.28, 1.12), catch: () => hit('palm', 0.42),
+  nudge: (e) => { hit('thud', 0.32 + 0.2 * e.pow); squeak(e.to, 0.13, 0.05); }, whiff: (e) => { hit('step', 0.45); squeak(e.i, 0.15, 0.06); },
   shove: () => { hit('thud', 0.7); hit('fall', 0.55, 1, 0.45, 0.28); }, bump: () => hit('thud', 0.75), fooled: (e) => squeak(e.to ?? 0, 0.17), poster: () => hit('thud', 0.5),
   stomp: (e) => { hit('stamp', e.hit ? 0.75 : 0.6); hit('step', 0.5); }, turnstep: (e) => { hit('step', 0.45); squeak(e.i); }, turned: (e) => { hit('step', 0.25); squeak(e.i, 0.15); }, pivot: (e) => squeak(e.i, 0.14),
   feint: (e) => { hit('step', 0.3); squeak(e.i, 0.14, 0.05); }, spin: (e) => { squeak(e.i, 0.18); squeak(e.i + 1, 0.12, 0.17); }, dash: (e) => { hit('step', 0.4); maybe(0.6, () => squeak(e.i, 0.14)); }, ankle: (e) => { hit('skid', 0.2, GRIP[e.i & 3], 0.6); hit('fall', 0.55, 1, 0.45, 0.25); },

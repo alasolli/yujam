@@ -65,7 +65,8 @@ export function clipsFor(c) {
   add('pass', 'Syöttö', false, { at: [0.5, 3.4], mate: [4.6, 5.6], in: (s, p, t) => ({ pass: t > 0.8 }), want: ev('catch'), tail: 0.8 });
   add('block', 'Torjunta', false, { at: [m.hop < 0.6 ? -7.75 : -8.1, 4], foe: [-7, 4], ball: 2, vs: 'ja-murant', in: (s, p, t, v) => ({ shoot: s.p[2].state === 'shot' && s.p[2].t > 0.03 * (v % 12) }), inFoe: (s, p, t) => ({ shoot: t > 0.8 && (m.hop < 0.6 ? !(p.state === 'shot' && p.t > 0.13) : release(s, p)) }), want: ev('block', (e) => e.i === 0) });
   add('steal', 'Riisto', false, { at: [-5.1, 4], foe: [-3.9, 4], ball: 2, in: (s, p, t) => ({ pass: t > 0.8 && t < 0.9 }), want: ev('steal', (e) => e.i === 0) });
-  add('shove', 'Tönäisy', false, { at: [-6, 4], foe: [-4, 4], ball: 2, in: (s, p, t) => ({ turbo: true, pass: t > 0.7 && t < 0.8 }), want: ev('shove', (e) => e.i === 0), tail: 1.4 });
+  add('shove', 'Tönäisy', false, { at: [-6, 4], foe: [-4, 4], ball: 2, in: (s, p, t) => ({ turbo: true, pass: t > 0.7 && t < 0.8 }), want: ev('nudge', (e) => e.i === 0), tail: 1.2 });
+  add('whiff', 'Tönäisy ohi', false, { at: [-6.6, 4], foe: [-4, 4], ball: 2, in: (s, p, t) => ({ turbo: true, pass: t > 0.7 && t < 0.8 }), inFoe: (s, p, t) => (t > 0.72 ? { x: 0.4, y: 1, turbo: true } : {}), want: ev('whiff', (e) => e.i === 0), tail: 1.2 });
   add('fall', 'Kaatuminen', false, { at: [0, 4], mate: [5, 7], foe: [2, 4], ball: 1, vs: 'baroll-malone', inFoe: (s, p, t) => ({ turbo: true, pass: t > 0.7 && t < 0.8 }), want: ev('shove', (e) => e.to === 0), tail: 2 });
   add('cheer', m.cheer === 'star' ? 'Tähden tuuletus' : m.plain ? 'Pieni peukku' : 'Tuuletus', m.cheer || m.plain, { at: [0, 4], ball: -1, over: [1, 0], len: 3.6 });
   add('sad', 'Tappion hetki', false, { at: [0, 4], ball: -1, over: [0, 1], len: 2.6 });

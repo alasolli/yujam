@@ -64,7 +64,7 @@ function goFull() {
 }
 function show(id) { for (const e of document.querySelectorAll('.scr')) e.hidden = e.id !== id; $('pause').hidden = mode !== 'play' || !!id; }
 
-const HIT = { bump: [0.05, 25], shove: [0.06, 25], block: [0.07, 30], poster: [0.05, 20], steal: [0.03, 15], thumb: [0.12, 60] };
+const HIT = { nudge: [0.02, 12], bump: [0.05, 25], shove: [0.06, 25], block: [0.07, 30], poster: [0.05, 20], steal: [0.03, 15], thumb: [0.12, 60] };
 // Peukalokikan hidastus: peukalo nousee pystyyn (noin 1,1 s), tökkäys on hyvin hidas (noin 1,5 s) ja pomppu vähän nopeampi. Säätö "Hidastukset" vaikuttaa tähänkin.
 const thumbDt = (dt, raw, s = S) => { const p = mode !== 'menu' && s.p.find((q) => q.state === 'thumb' && q.t < THUMB.hit + 0.24); return p ? dt + (Math.min(dt, raw * (p.t < THUMB.aim ? 0.18 : p.t < THUMB.hit ? 0.08 : 0.42)) - dt) * Math.min(1, TUNE.slowmo) : dt; };
 // Tykkidonkin lakipiste näkyy hidastettuna

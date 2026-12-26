@@ -5,7 +5,7 @@ const SKILL = [0.45, 0.85, 1.2];
 
 export function think(s, i) {
   const p = s.p[i], a = p.ai, b = s.ball, out = { x: 0, y: 0, turbo: false, shoot: false, pass: false, special: false };
-  const sk = s.human >= 0 && p.team === s.human ? 0.9 : SKILL[s.level];
+  const sk = s.human >= 0 && p.team === s.human ? (s.level ? 0.9 : 1.3) : SKILL[s.level];
   a.think -= DT;
   const tick = a.think <= 0;
   if (tick) a.think = 0.16 + rnd(s) * 0.12;
@@ -54,7 +54,7 @@ function withBall(s, p, a, out, tick, sk) {
     if (f > 0 && f < fd && l < 1.1) { fd = f; front = q; }
   }
   if (tick) {
-    a.wantTurbo = p.turbo > 0.25 && (d < (p.moves?.mind === 'scorer' ? 10 : 7.5) || !front) ;
+    a.wantTurbo = !(s.level === 0 && s.human === 1 - p.team && rnd(s) < 0.6) && p.turbo > 0.25 && (d < (p.moves?.mind === 'scorer' ? 10 : 7.5) || !front) ;
     if (rnd(s) < 0.12) a.lane = rnd(s) < 0.5 ? -1 : 1;
     if (s.phase === 'live' && p.state === 'move') {
       const R = rnd(s), urgent = s.shotClock < 2.5;

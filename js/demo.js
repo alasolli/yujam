@@ -53,6 +53,7 @@ export function clipsFor(c) {
   if (m.guard === 'wall') add('wall', 'Kuljettaja törmää muuriin', true, { at: [-6, 4], foe: [-2.6, 4.05], ball: 2, in: (s, p, t) => ({ y: t > 0.5 ? clamp((s.p[2].y - p.y) * 5, -1, 1) : 0 }), inFoe: (s, p, t) => (t > 0.5 ? { x: -1 } : {}), want: ev('wall', (e) => e.i === 0) });
   if (m.rant === 'fi') add('swear', 'Riisto ja kiroilu', true, { at: [-0.5, 4], foe: [0.6, 4.1], inFoe: (s, p, t) => (s.ball.owner === 2 ? { x: 1, y: 0.3 } : { pass: t > 0.7 && t < 0.8 }), want: (e, s) => e.type === 'steal' && e.from === 0 && s.ball.owner === 2, tail: 2.6 });
   else if (m.rant) add('rant', 'Ohi ja huuto', true, { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: ev('miss', (e) => e.i === 0), tail: 2.3 });
+  if (m.yell) add('yell', 'Hyökkäyshuuto', true, { at: [-7, 3], mate: [-4.6, 6.4], ball: 1, in: (s, p, t) => { if (!s.yellN) { s.yellN = 1; s.yellAt = 0.7; s.yellBy = 0; } return t > 0.5 && p.x < 3 ? { x: 1 } : {}; }, inMate: (s, p, t) => (t > 0.5 && p.x < 4 ? { x: 1 } : {}), want: ev('yell'), tail: 2.4 });
   add('guard', GUARD[m.guard] || 'Puolustusasento', m.guard, { at: [-5.6, 4], foe: [-3.9, 4], ball: 2, len: 4.2,
     in: (s, p, t) => (t < 1.4 ? {} : dir(p, s.p[2].x - 1.6, s.p[2].y)), inFoe: (s, p, t) => (t < 1.4 ? {} : { y: Math.sin((t - 1.4) * 2.4) * 0.9, x: 0 }) });
   add('run', 'Seisominen ja juoksu', ['steady', 'stiff', 'low', 'block'].includes(m.gait), { at: [-5, 4], mate: [0, 7.4], ball: 1, len: 4.2, in: (s, p, t) => (t > 0.9 && p.x < 8 ? { x: 1, turbo: t > 1.8 } : {}) });

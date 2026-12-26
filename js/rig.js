@@ -392,6 +392,7 @@ function basePose(p, an, s) {
   // italialainen puhe käsillä: 1 = sormet supussa edestakaisin, 2 = kädet taivasta kohti
   const w9 = sin(an.time * 15), rant = !an.rant || has ? null : an.rant === 3 ? { lean: 0.06, tilt: -0.3, ax: 0.6, ay: 0.12 + 0.1 * w9, bx: -0.62, by: 0.14 + 0.1 * w9, open: 1 } // kädet levällään: mitä tuo muka oli
     : an.rant === 4 ? { lean: 0.12, tilt: -0.22, ax: 0.6, ay: 0.24, bx: 0.36, by: 0.3 - 0.2 * Math.abs(w9), open: 1 } // läpsii kyynärvarttaan: kädelle löi
+    : an.rant === 5 ? { tilt: -0.2, ax: 0.36, ay: -0.62 + 0.04 * w9, open: 1 } // käsi pystyssä, kuvio ilmoille
     : an.rant === 2 ? { tilt: -0.42, ax: 0.42, ay: -0.5 + 0.05 * w9, bx: -0.52, by: -0.46 + 0.05 * w9, open: 1 } : { tilt: -0.2, ax: 0.5, ay: 0.02 + 0.08 * w9, bx: 0.3, by: 0.1 + 0.08 * w9, pin: 1 };
   switch (p.state) {
     case 'pivot': { // jäykkä käännös kolmella raskaalla tömähdyksellä, pallo tiukasti rinnalla ja kyynärpäät leveällä
@@ -604,6 +605,7 @@ export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = 
     return out;
   };
 
+  const worn = (side, dim) => !side || (side === 'R') === (flip > 0 !== !!dim); // oikealle katsovan lähempi puoli on hänen oikea puolensa
   const drawArm = (sx, sy, q, dim) => {
     const s1 = dim ? skinD : skin, u = 0.078 * mus * (0.6 + 0.4 * bd) * (dim ? 1 : 1 + 0.75 * Math.max(0, Math.abs(P.sho) - 0.35)), f = 0.056 * (0.5 + 0.5 * mus);
     if (L.noodle) {
@@ -621,7 +623,8 @@ export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = 
         if (!dim) { g.globalAlpha = 0.55; g.fillStyle = shade(L.skin, 0.32); const h1 = at(0.0, u * 0.45), h2 = at(0.56, u * 0.72); g.beginPath(); g.ellipse(...h1, u * 0.42, u * 0.24, a1, 0, TAU); g.fill(); g.beginPath(); g.ellipse(...h2, arm * 0.15, u * 0.17, a1, 0, TAU); g.fill(); } g.restore(); }
     } else limb(g, [[sx, sy, q[0], q[1], u, u * 0.82], [q[0], q[1], q[2], q[3], u * 0.8, f]], s1);
     if (L.sleeve && !dim) limb(g, [[q[0], q[1], q[2], q[3], u * 0.86, f * 1.08]], L.sleeve, 0.03);
-    if (L.wrist && (L.wristFar || !dim)) { const wx = q[2] + (q[0] - q[2]) * 0.16, wy = q[3] + (q[1] - q[3]) * 0.16, vx = q[2] + (q[0] - q[2]) * 0.34, vy = q[3] + (q[1] - q[3]) * 0.34; limb(g, [[wx, wy, vx, vy, f * 1.15, f * 1.2]], L.wrist, 0.03); }
+    if (L.elbow && worn(L.elbowSide, dim)) { const e = (x, y, t) => [q[0] + (x - q[0]) * t, q[1] + (y - q[1]) * t]; limb(g, [[...e(sx, sy, 0.2), q[0], q[1], u * 0.98, u * 0.96], [q[0], q[1], ...e(q[2], q[3], 0.2), u * 0.96, u * 0.9]], L.elbow, 0.03); } // kyynärpään hikinauha
+    if (L.wrist && worn(L.wristSide, dim)) { const wx = q[2] + (q[0] - q[2]) * 0.16, wy = q[3] + (q[1] - q[3]) * 0.16, vx = q[2] + (q[0] - q[2]) * 0.34, vy = q[3] + (q[1] - q[3]) * 0.34; limb(g, [[wx, wy, vx, vy, f * 1.15, f * 1.2]], L.wrist, 0.03); }
     const a = Math.atan2(q[3] - q[1], q[2] - q[0]) + (dim ? P.wr : 0);
     g.save(); g.translate(q[2], q[3]);
     if (P.pin > 0.5) { // sormenpäät yhdessä ylöspäin
@@ -645,7 +648,7 @@ export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = 
     limb(g, [[q[2], q[3], sx, sy, 0.052, 0.066]], dim ? shade(L.socks, -0.2) : L.socks, 0.035);
     g.strokeStyle = light ? B : A; g.lineWidth = 0.022; const ex = q[2] + (sx - q[2]) * 0.8, ey = q[3] + (sy - q[3]) * 0.8, n = Math.atan2(sy - q[3], sx - q[2]) + 1.571; g.beginPath(); g.moveTo(ex + Math.cos(n) * 0.06, ey + Math.sin(n) * 0.06); g.lineTo(ex - Math.cos(n) * 0.06, ey - Math.sin(n) * 0.06); g.stroke();
     shoe(g, q[2], q[3] + 0.04, fr, L, dim);
-    if (L.knee) { const t = 0.2, bx = q[0] + (q[2] - q[0]) * t, by = q[1] + (q[3] - q[1]) * t; g.strokeStyle = L.knee; g.lineWidth = 0.045; g.lineCap = 'butt'; g.beginPath(); g.moveTo(bx - Math.sin(ca) * (cf + 0.012), by + Math.cos(ca) * (cf + 0.012)); g.lineTo(bx + Math.sin(ca) * (cf + 0.012), by - Math.cos(ca) * (cf + 0.012)); g.stroke(); g.lineCap = 'round'; } // polvituki
+    if (L.knee && worn(L.kneeSide, dim)) { const t = 0.17, bx = q[0] + (q[2] - q[0]) * t, by = q[1] + (q[3] - q[1]) * t; g.strokeStyle = L.knee; g.lineWidth = 0.036; g.lineCap = 'butt'; g.beginPath(); g.moveTo(bx - Math.sin(ca) * (cf + 0.012), by + Math.cos(ca) * (cf + 0.012)); g.lineTo(bx + Math.sin(ca) * (cf + 0.012), by - Math.cos(ca) * (cf + 0.012)); g.stroke(); g.lineCap = 'round'; } // polvituki
     // shortsin lahje
     const kx = hx + (q[0] - hx) * 0.86, ky = hipY + (q[1] - hipY) * 0.86, a = Math.atan2(ky - hipY, kx - hx), c = Math.cos(a + 1.571), s = Math.sin(a + 1.571), r1 = 0.125 * bd, r2 = 0.15 * (0.5 + 0.5 * bd);
     g.beginPath(); g.moveTo(hx + c * r1, hipY + s * r1); g.lineTo(kx + c * r2, ky + s * r2); g.lineTo(kx - c * r2, ky - s * r2); g.lineTo(hx - c * r1, hipY - s * r1); g.arc(hx, hipY, r1, a - 1.571, a + 1.571, true); g.closePath();

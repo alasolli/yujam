@@ -17,7 +17,8 @@ export const PIVOT = { stomp: 0.2, end: 0.6, range: 3.4, seal: 0.7 }; // kolme t
 export const TENT = { T: 0.52, range: 3.6, near: 1.9 }; // lonkeroheitto: kesto, kantama ja milloin puolustaja on lähellä
 export const TURN = { fake: 0.24, turn: 0.48, end: 0.66, reach: 1.5, bite: 0.6, again: 0.3, range: 4.2, base: 2, max: 6, cd: 0.35 }; // harhautus, käännös tukijalan ympäri, askel läpi; bite = kuinka usein puolustaja menee halpaan, again = sama joka lisäkierroksella
 // Kierroksia tulee base kappaletta napautuksesta ja enintään max, kun nappia pitää pohjassa tai painaa uudelleen; range = kuinka kaukaa korista
-export const KIN = { t: 2.5, shot: 0.06, say: 0.2, cd: 15 }; // sukulaissyöttö: kuinka kauan heitto on tarkempi, kuinka paljon, tekstin todennäköisyys ja tauko
+export const YELL = { say: 0.3, gap: 3, max: 2, wait: 0.5 }; // hyökkäyshuuto: todennäköisyys omassa hyökkäyksessä, vähintään joka monesko hyökkäys, enintään ottelussa, viive pallon noudosta
+export const KIN = { t: 2.5, shot: 0.06, say: 0.15, cd: 40 }; // sukulaissyöttö: kuinka kauan heitto on tarkempi, kuinka paljon, tekstin todennäköisyys ja tauko
 export const MAD = { t: 3, speed: 1.05, shove: 0.1, shot: 0.05 }; // kiehahdus riiston jälkeen: kesto, lisävauhti, lujempi tönäisy ja huonompi heitto
 export const BULL = { hold: 0.6, say: 0.1, cd: 9 }; // tönäisy ei kaada, kuinka pitkä puskeminen näytetään, tekstien tauko
 export const isMad = (s, p) => (p.mad || 0) > s.t;
@@ -47,6 +48,11 @@ export const jumpV = (p) => Math.sqrt(2 * TUNE.gravity * TUNE.jumpHeight * (0.8 
 const floats = (p) => p.moves?.shot === 'floater';
 // Varvasheitto: syväkyykystä noustaan varpaille, eikä jalat irtoa maasta. T = paras irrotushetki, lift = nousu, hold = varpailla pallon lähdettyä
 export const TOE = { T: 0.38, lift: 0.13, hold: 0.36, bonus: 0.08, block: 0.3 };
+function yell(s, team) { // oma hyökkäys alkaa: huutaja innostuu silloin tällöin, ei koskaan kahdesti peräkkäin
+  const y = s.p.find((p) => p.team === team && p.moves?.yell); if (!y) return;
+  s.yellIn = (s.yellIn || 1) - 1; if (s.yellIn > 0 || (s.yellN || 0) >= YELL.max || rnd(s) > YELL.say) return;
+  s.yellIn = YELL.gap; s.yellN = (s.yellN || 0) + 1; s.yellAt = s.t + YELL.wait; s.yellBy = y.i;
+}
 export const planted = (p) => p.moves?.shot === 'planted'; // ei hyppää: molemmat jalat pysyvät maassa
 const toes = (p) => p.moves?.shot === 'squat';
 // Yksikätinen kuljettaja: vahvalle puolelle vähän nopeampi, heikolle selvästi hitaampi
@@ -807,11 +813,12 @@ export function step(s, inputs) {
     if (s.won) { if (s.phaseT > 1.2) endGame(s); return; }
     const q = s.p[s.inb], b = s.ball;
     if (s.phaseT > 0.55 && q.state === 'move' && ((hyp(q.x - b.x, q.y - b.y) < 0.9 && b.z < 1.9) || s.phaseT > 2.4)) {
-      s.phase = 'live'; give(s, q); q.grace = 0.8; emit(s, 'pickup', { i: q.i });
+      s.phase = 'live'; give(s, q); q.grace = 0.8; emit(s, 'pickup', { i: q.i }); yell(s, q.team);
     }
     return;
   }
   if (s.phase === 'live') {
+    if (s.yellAt && s.t > s.yellAt) { s.yellAt = 0; emit(s, 'yell', { i: s.yellBy }); }
     const b = s.ball, was = s.shotClock;
     if (b.state === 'held') { s.shotClock -= DT; if (s.shotClock > 0 && s.shotClock < 5 && Math.ceil(was) !== Math.ceil(s.shotClock)) emit(s, 'tick'); }
     const inAir = b.state === 'shot' || (b.state === 'held' && ['dunk', 'layup', 'shot', 'dip', 'fake'].includes(s.p[b.owner].state)) || (b.state === 'pass' && b.alley);

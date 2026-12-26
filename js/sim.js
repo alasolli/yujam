@@ -19,10 +19,10 @@ export const TURN = { fake: 0.24, turn: 0.48, end: 0.66, reach: 1.5, bite: 0.6, 
 // Kierroksia tulee base kappaletta napautuksesta ja enintään max, kun nappia pitää pohjassa tai painaa uudelleen; range = kuinka kaukaa korista
 export const YELL = { say: 0.3, gap: 3, max: 2, wait: 0.5 }; // hyökkäyshuuto: todennäköisyys omassa hyökkäyksessä, vähintään joka monesko hyökkäys, enintään ottelussa, viive pallon noudosta
 export const KIN = { t: 2.5, shot: 0.06, say: 0.15, cd: 40 }; // sukulaissyöttö: kuinka kauan heitto on tarkempi, kuinka paljon, tekstin todennäköisyys ja tauko
-export const MAD = { t: 3, speed: 1.05, shove: 0.1, shot: 0.05 }; // kiehahdus riiston jälkeen: kesto, lisävauhti, lujempi tönäisy ja huonompi heitto
+export const MAD = { t: 1.5, cd: 20, speed: 1.05, shove: 0.1, shot: 0.05 }; // kiehahdus riiston jälkeen: kesto, tauko ennen seuraavaa, lisävauhti, lujempi tönäisy ja huonompi heitto
 export const BULL = { hold: 0.6, say: 0.1, cd: 9 }; // tönäisy ei kaada, kuinka pitkä puskeminen näytetään, tekstien tauko
 export const isMad = (s, p) => (p.mad || 0) > s.t;
-const anger = (s, i) => { const p = s.p[i]; if (p?.moves?.temper) { p.mad = s.t + MAD.t; emit(s, 'mad', { i }); } };
+const anger = (s, i) => { const p = s.p[i]; if (p?.moves?.temper && s.t > (p.madCd || 0)) { p.mad = s.t + MAD.t; p.madCd = s.t + MAD.cd; emit(s, 'mad', { i }); } };
 export const PLANT = { T: 0.44, flat: 0.05, end: 0.72, hold: 0.4, bonus: 0.13, block: 0.25 }; // tukeva heitto maasta: paras hetki, kuinka kauan se kestää, myöhäisin irrotus, kuinka kauan käsi jää saattamaan, lisätarkkuus, torjunnan vaikeus (nopea ja kierteinen pallo)
 export const BRAKE = { T: 0.34, v: 2.4, keep: 0.89 }; // jarrutus juoksusta ennen tukevaa heittoa: kesto, tätä kovemmasta vauhdista, paljonko vauhdista jää askeleessa (liuku noin metri)
 export const BARGE = { v: 4.2, cd: 7, show: 0.4, keep: 0.86 }; // puskeminen: vähimmäisvauhti, tauko, kuinka pitkään olkapää näkyy, kuinka paljon vauhtia jää

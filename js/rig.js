@@ -32,8 +32,7 @@ const heads = new Map();
 const HS = 384, HU = HS / 4.4; // kuvan koko ja pikseliä per päänsäde
 export function headSprite(look, expr) {
   let m = heads.get(look); if (!m) heads.set(look, (m = {}));
-  return m[expr] || (m[expr] = expr === 'protest' ? drawHead({ ...look, browTilt: 0.75, brow: look.brow * 1.6, furrow: 0.9 }, 'yell') // vihainen huuto, iho omanvärinen
-    : expr === 'mad' ? drawHead({ ...look, browTilt: 0.4, brow: look.brow * 1.4, furrow: 0.6 }, 'effort') : drawHead(look, expr));
+  return m[expr] || (m[expr] = expr === 'mad' ? drawHead({ ...look, browTilt: 0.4, brow: look.brow * 1.4, furrow: 0.6 }, 'effort') : drawHead(look, expr)); // mad = irvistys, iho omanvärinen
 }
 function drawHead(L, expr) {
   const c = document.createElement('canvas'); c.width = c.height = HS;
@@ -426,9 +425,7 @@ function basePose(p, an, s) {
   const octo = { ax: 0.6, ay: 0.02 + 0.1 * sin(an.time * 3), bx: -0.62, by: 0.04 + 0.1 * cos(an.time * 3), open: 1, wig: 1 }; // lonkerot levällään
   const wide = { hy: 0.68, fx: 0.5, nx: -0.5, fr: -0.08, nr: 0.08, ax: 0.62, ay: 0.3, bx: -0.72, by: 0.34, open: 1 }; // leveä haara-asento, kämmenet auki
   // italialainen puhe käsillä: 1 = sormet supussa edestakaisin, 2 = kädet taivasta kohti
-  const w9 = sin(an.time * 15), rant = !an.rant || has ? null : an.rant === 3 ? { lean: 0.06, tilt: -0.3, ax: 0.6, ay: 0.12 + 0.1 * w9, bx: -0.62, by: 0.14 + 0.1 * w9, open: 1 } // kädet levällään: mitä tuo muka oli
-    : an.rant === 4 ? { lean: 0.12, tilt: -0.22, ax: 0.6, ay: 0.24, bx: 0.36, by: 0.3 - 0.2 * Math.abs(w9), open: 1 } // läpsii kyynärvarttaan: kädelle löi
-    : an.rant === 5 ? { tilt: -0.2, ax: 0.36, ay: -0.62 + 0.04 * w9, open: 1 } // käsi pystyssä, kuvio ilmoille
+  const w9 = sin(an.time * 15), rant = !an.rant || has ? null : an.rant === 5 ? { tilt: -0.2, ax: 0.36, ay: -0.62 + 0.04 * w9, open: 1 } // käsi pystyssä, kuvio ilmoille
     : an.rant === 2 ? { tilt: -0.42, ax: 0.42, ay: -0.5 + 0.05 * w9, bx: -0.52, by: -0.46 + 0.05 * w9, open: 1 } : { tilt: -0.2, ax: 0.5, ay: 0.02 + 0.08 * w9, bx: 0.3, by: 0.1 + 0.08 * w9, pin: 1 };
   switch (p.state) {
     case 'pivot': { // jäykkä käännös kolmella raskaalla tömähdyksellä, pallo tiukasti rinnalla ja kyynärpäät leveällä
@@ -547,8 +544,7 @@ function basePose(p, an, s) {
     const u = (an.time * 0.9) % 2, bow = u > 1.3 && !an.tight ? sin((u - 1.3) / 0.7 * PI) : 0;
     const w = an.tight ? 0.6 : 1; // valikon kapeassa kortissa ei kumarreta
     return pose({ hy: 0.86, lean: -0.16 * w + 0.75 * bow, tilt: -0.28 + 0.4 * bow, fx: 0.24, nx: -0.2, ax: 0.6 * w - 0.2 * bow, ay: -0.34 + 0.5 * bow + 0.08 * sin(an.time * 6), bx: -0.6 * w + 0.3 * bow, by: -0.32 + 0.4 * bow - 0.08 * sin(an.time * 6), open: 1, wig: 1.2 }); }
-  if (rant && mv.gait === 'low' && sp <= 0.8) { const b = Math.max(0, sin(an.time * 11)); return pose({ hy: 0.76 + 0.02 * w9, fx: 0.3, fy: 0.16 * b, nx: -0.26, ...rant }); } // polkee jalkaa
-  if (rant && mv.gait !== 'low') return pose({ hy: 0.83 + 0.015 * w9, lean: -0.04, fx: 0.22, nx: -0.22, ...rant });
+  if (rant) return pose({ hy: 0.83 + 0.015 * w9, lean: -0.04, fx: 0.22, nx: -0.22, ...rant });
   if (an.cheer && mv.gait === 'low') { const b = Math.abs(sin(an.time * 8)); return pose({ hy: 0.75 + b * 0.05, lean: 0.06, tilt: -0.2, fx: 0.32, nx: -0.28, ax: 0.42, ay: -0.1 - 0.12 * b, bx: -0.5, by: -0.08 - 0.12 * b }); } // karjuu nyrkit pystyssä haara-asennossa
   if (an.cheer && (an.plain || mv.plain)) { const k = 0.02 * sin(an.time * 5); return pose({ hy: 0.84, lean: 0.02, tilt: -0.04 + k * 2, fx: 0.16, nx: -0.16, ax: 0.1, ay: 0.5, bx: 0.42, by: -0.1 + k, th: 1.5 }); } // pieni peukku, ei muuta
   if (an.cheer && (an.wide || mv.rant)) { const b = Math.abs(sin(an.time * 9)); return pose({ hy: 0.86 + b * 0.07, lean: -0.06, tilt: -0.12, fx: 0.22, nx: -0.22, ax: 0.44, ay: -0.44 - 0.08 * b, bx: -0.54, by: -0.4 - 0.08 * b, open: 1 }); } // kädet levällään
@@ -563,8 +559,8 @@ function basePose(p, an, s) {
   }
   if (sp > 0.8 && mv.gait === 'low') { // lantio matalalla, polvet koukussa ja leveät askeleet; vartalo ei pompi
     const f = an.phase * 0.95, fast = Math.min(1, sp / 7), stp = 0.28 + 0.14 * fast, foot = (a) => [cos(a) * stp + 0.04, Math.max(0, sin(a)) * (0.1 + 0.1 * fast), sin(a) > 0 && cos(a) < 0 ? 0.5 * fast : 0], F = foot(f), N = foot(f + PI);
-    if (an.def && fast < 0.85) return pose({ hy: 0.7, lean: 0.14, tilt: -0.14, fx: 0.38 + 0.12 * cos(f), fy: F[1] * 0.7, nx: -0.34 + 0.12 * cos(f), ny: N[1] * 0.7, ax: 0.58, ay: -0.12, bx: 0.52, by: 0.12, open: 1, ...rant });
-    return pose({ hy: 0.73 + 0.012 * cos(2 * f), lean: 0.24 + 0.14 * fast, tilt: -0.14, fx: F[0], fy: F[1], fr: F[2], nx: N[0], ny: N[1], nr: N[2], ax: has ? 0.5 : 0.24 + cos(f + PI) * 0.2, ay: has ? 0.06 : 0.22, bx: has ? 0.34 : 0.12 + cos(f) * 0.2, by: has ? an.dribY : 0.26, ...rant });
+    if (an.def && fast < 0.85) return pose({ hy: 0.7, lean: 0.14, tilt: -0.14, fx: 0.38 + 0.12 * cos(f), fy: F[1] * 0.7, nx: -0.34 + 0.12 * cos(f), ny: N[1] * 0.7, ax: 0.58, ay: -0.12, bx: 0.52, by: 0.12, open: 1 });
+    return pose({ hy: 0.73 + 0.012 * cos(2 * f), lean: 0.24 + 0.14 * fast, tilt: -0.14, fx: F[0], fy: F[1], fr: F[2], nx: N[0], ny: N[1], nr: N[2], ax: has ? 0.5 : 0.24 + cos(f + PI) * 0.2, ay: has ? 0.06 : 0.22, bx: has ? 0.34 : 0.12 + cos(f) * 0.2, by: has ? an.dribY : 0.26 });
   }
   if (sp > 0.8 && mv.gait === 'stiff') { // kankea kulku: polvet melkein suorina, selkä pystyssä, vartalo heiluu puolelta toiselle ja kädet riippuvat
     const f = an.phase * 0.8, fast = Math.min(1, sp / 7), stp = 0.24 + 0.16 * fast, foot = (a) => [cos(a) * stp, Math.max(0, sin(a)) * (0.06 + 0.06 * fast), cos(a) > 0.4 ? -0.28 : cos(a) < -0.4 ? 0.4 : 0], F = foot(f), N = foot(f + PI);

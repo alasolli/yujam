@@ -1,5 +1,5 @@
 // Koulun sali, kamera ja tehosteet. Lukee pelin tilaa, ei koskaan muuta sitä.
-import { C, clamp, hyp, sideOf, mateOf, apexT, THUMB, TURN, TENT, tentTip, isMad } from './sim.js';
+import { C, clamp, hyp, sideOf, mateOf, apexT, THUMB, TURN, TENT, tentTip, isMad, MAD } from './sim.js';
 import { TUNE } from './tuning.js';
 import { drawCharacter, poseFor, pose, blend, shade } from './rig.js';
 // Kuulutukset: vain vitsit ja isot hetket. Tavalliset liikkeet ja pelitapahtumat jäävät ilman tekstiä.
@@ -14,8 +14,6 @@ export const DISPLAY = '"Bowlby One",Impact,sans-serif', TEXT = '"Barlow Condens
 
 // Italialaiset huudahdukset epäonnistumisiin: [teksti, ele] (ele 1 = sormet supussa, 2 = kädet taivasta kohti)
 const RANTS = [['PORCO ZIO!', 2], ['MAMMA MIA!', 1], ['PORCA MISERIA!', 1], ['DIO MIO!', 2], ['MANNAGGIA!', 1], ['MA DAI!', 1], ['NON CI CREDO!', 2]];
-// Kuumakallen protestit, siivottuina: [teksti, ele] (ele 3 = kädet levällään, 4 = läpsii kyynärvarttaan)
-const SWEARS = [['PER#%&@!!', 3], ['KÄDELLE LÖI!!', 4], ['VOI #&%@!', 3], ['TUOMARI HOI!!', 3], ['SAA#&%!', 4], ['HEMMETTI!!', 3], ['SE OLI VIRHE!!', 4]];
 
 // Hyökkäyshuuto täsmälleen näin kirjoitettuna
 const YELL_TXT = 'Kokeillaan hei\nsitä 4-1:stä!';
@@ -41,8 +39,6 @@ export class Renderer {
   mood(e, s) { // puhekuplat: kenen heitto tai pallo meni hukkaan
     if (e.type === 'yell') { if (!this.say) this.say = { i: e.i, txt: YELL_TXT, move: 5, t: 0, dur: 2.1, loud: 0, snd: 'yell' }; return; }
     const lost = e.type === 'miss' ? e.i : e.type === 'block' ? e.on : e.type === 'steal' ? e.from : e.type === 'violation' ? -1 : null;
-    const hot = s.p[e.type === 'thumb' ? e.to : lost]; // kuumakalle protestoi riistoista ja torjunnoista, ei omista hudeistaan
-    if (hot?.moves?.rant === 'fi') { if (e.type !== 'miss') this.rant(hot.i, e.type === 'thumb' ? 0.5 : 0.05, 'fi'); return; }
     if (lost >= 0 && s.p[lost]?.moves?.rant) this.rant(lost, e.type === 'miss' ? 0.4 : 0); // raudasta voi vielä pudota sisään
     if (e.type === 'score' && this.say && s.p[this.say.i].team === e.team) this.say = null;
   }
@@ -96,20 +92,17 @@ export class Renderer {
       case 'over': this.hype = 1; break;
     }
   }
-  rant(i, wait, lang) { // ensimmäinen on aina tunnuslause, sitten vaihdellen niin ettei sama toistu peräkkäin
+  rant(i, wait) { // ensimmäinen on aina tunnuslause, sitten vaihdellen niin ettei sama toistu peräkkäin
     if (this.say && this.say.i === i && this.say.t < 0.8) return;
-    const A = lang === 'fi' ? SWEARS : RANTS, n = this.rantN++, k = n % 3 === 0 ? 0 : 1 + ((n - 1 - (n / 3 | 0)) % (A.length - 1));
-    this.say = { i, txt: A[k][0], move: A[k][1], t: -wait, dur: lang === 'fi' ? 1.9 : 1.5, loud: 0, snd: lang === 'fi' ? 'swear' : 'rant' };
+    const n = this.rantN++, k = n % 3 === 0 ? 0 : 1 + ((n - 1 - (n / 3 | 0)) % (RANTS.length - 1));
+    this.say = { i, txt: RANTS[k][0], move: RANTS[k][1], t: -wait, dur: 1.5, loud: 0, snd: 'rant' };
   }
   bubble(q, dt) { // puhekupla pään yläpuolella
-    const c = this.say; c.t += dt; if (c.t > c.dur) { this.say = null; return; } if (c.t < 0) return; if (!c.loud) { c.loud = 1; this.onRant(c.snd); if (c.snd === 'swear') this.shake = Math.max(this.shake, 0.22); }
-    const { g, W, H } = this, [x, y, k] = this.proj(q.x, q.y, q.z + 2.2 * this.chars[c.i].look.height), rage = c.snd === 'swear', fs = Math.max(15, Math.min(k * 0.3, H * 0.055)) * (rage ? 1.2 : 1), pop = Math.min(1, c.t / 0.12), a = Math.min(1, (c.dur - c.t) / 0.2);
-    g.save(); g.font = `400 ${fs}px ${DISPLAY}`; const L = c.txt.split('\n'), w = Math.max(...L.map((t) => g.measureText(t).width)) + fs * 1.1, h = fs * (0.6 + 1.15 * L.length), bx = clamp(x, w / 2 + 8, W - w / 2 - 8), by = Math.max(H * 0.15 + h, y - fs * (rage ? 1.6 : 0.9));
+    const c = this.say; c.t += dt; if (c.t > c.dur) { this.say = null; return; } if (c.t < 0) return; if (!c.loud) { c.loud = 1; this.onRant(c.snd); }
+    const { g, W, H } = this, [x, y, k] = this.proj(q.x, q.y, q.z + 2.2 * this.chars[c.i].look.height), fs = Math.max(15, Math.min(k * 0.3, H * 0.055)), pop = Math.min(1, c.t / 0.12), a = Math.min(1, (c.dur - c.t) / 0.2);
+    g.save(); g.font = `400 ${fs}px ${DISPLAY}`; const L = c.txt.split('\n'), w = Math.max(...L.map((t) => g.measureText(t).width)) + fs * 1.1, h = fs * (0.6 + 1.15 * L.length), bx = clamp(x, w / 2 + 8, W - w / 2 - 8), by = Math.max(H * 0.15 + h, y - fs * 0.9);
     g.globalAlpha = a; g.translate(bx, by); g.scale(0.6 + 0.4 * pop + 0.12 * Math.sin(pop * Math.PI), 0.6 + 0.4 * pop + 0.12 * Math.sin(pop * Math.PI)); g.rotate(-0.03 + 0.02 * Math.sin(c.t * 30) * Math.max(0, 1 - c.t * 2));
-    const tx = clamp(x - bx, -w / 2 + fs, w / 2 - fs), tail = () => { g.beginPath(); if (rage) { // piikikäs huutokupla
-      const n = 26, P = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU, r = i % 2 ? 1.02 : 1.32 + 0.1 * Math.sin(i * 5.1 + Math.floor(c.t * 14)); P.push([Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7 * w * 0.54 * (i % 2 ? 1 : 1 + fs * 0.9 / w), -h * 0.47 + Math.sin(a) * h * 0.56 * r]); }
-      P.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); return; }
-    g.roundRect(-w / 2, -h, w, h, fs * 0.735); g.moveTo(tx - fs * 0.35, -2); g.lineTo(tx + fs * 0.1, fs * 0.65); g.lineTo(tx + fs * 0.4, -2); g.closePath(); };
+    const tx = clamp(x - bx, -w / 2 + fs, w / 2 - fs), tail = () => { g.beginPath(); g.roundRect(-w / 2, -h, w, h, fs * 0.735); g.moveTo(tx - fs * 0.35, -2); g.lineTo(tx + fs * 0.1, fs * 0.65); g.lineTo(tx + fs * 0.4, -2); g.closePath(); };
     g.lineJoin = 'round'; tail(); g.lineWidth = fs * 0.3; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#fff'; g.fill();
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c.snd === 'yell' ? INK : '#d8232a'; L.forEach((t, i) => g.fillText(t, 0, -h * 0.47 + (i - (L.length - 1) / 2) * fs * 1.15)); g.restore();
   }
@@ -337,8 +330,8 @@ export class Renderer {
     if (p.fire && Math.random() < dt * 50) this.flame(q, 0.5 + Math.random() * 1.4);
     if (p.boost && Math.random() < dt * 22) this.puff(q.x - p.face * 0.2, q.y, 1);
     if (p.state === 'dunk' && p.dk.far > 0.4) this.ghost(x, y, k, p, an, ch, team);
-    const st = p.state, tt = st === 'thumb' ? p.t : -1, expr = st === 'poked' ? (has ? 'calm' : 'yell') : tt >= 0 ? 'happy' : st === 'bumped' ? 'yell' : st === 'dip' || st === 'pivot' || st === 'shoulder' || st === 'fake' || (st === 'turn' && p.t > TURN.turn) || (p.mom > 0.35 && has) ? 'effort' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.star || (an.cheer && p.moves?.plain) ? 'calm' : an.rant ? (an.rant === 3 || an.rant === 4 ? 'protest' : 'yell') : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost && p.moves?.gait !== 'steady' ? 'effort' : 'calm';
-    if (an.rant > 2 && isMad(s, p) && Math.random() < dt * 14) for (const d of [-1, 1]) this.parts.push({ puff: 1, x: q.x + d * 0.3, y: q.y - 0.05, z: q.z + 1.62 * ch.look.height, vx: d * (1.6 + Math.random()), vy: 0, vz: 0.9, g: 0, life: 0.45, t: 0, r: 0.09, col: '#ffffff' }); // pieni höyry korvista vain huudon ajan
+    const st = p.state, tt = st === 'thumb' ? p.t : -1, expr = st === 'poked' ? (has ? 'calm' : 'yell') : tt >= 0 ? 'happy' : st === 'bumped' ? 'yell' : st === 'dip' || st === 'pivot' || st === 'shoulder' || st === 'fake' || (st === 'turn' && p.t > TURN.turn) || (p.mom > 0.35 && has) ? 'effort' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.star || (an.cheer && p.moves?.plain) ? 'calm' : an.rant ? 'yell' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost && p.moves?.gait !== 'steady' ? 'effort' : 'calm';
+    if (isMad(s, p) && p.mad - s.t > MAD.t - 0.8 && Math.random() < dt * 14) for (const d of [-1, 1]) this.parts.push({ puff: 1, x: q.x + d * 0.3, y: q.y - 0.05, z: q.z + 1.62 * ch.look.height, vx: d * (1.6 + Math.random()), vy: 0, vz: 0.9, g: 0, life: 0.45, t: 0, r: 0.09, col: '#ffffff' }); // lyhyt puhahdus korvista
     g.save(); g.translate(x, y); g.scale(k, k);
     let poke = null;
     if (tt >= THUMB.aim && tt < THUMB.hit + 0.06) { // hidas tökkäys alhaalta ylös

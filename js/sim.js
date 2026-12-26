@@ -61,7 +61,7 @@ export function nearestOpp(s, p) {
 export function newGame({ stats, moves = [], seed = 1, human = 0, level = 1 }) {
   const s = {
     seed, t: 0, flip: 1, human, level, ctrl: 0,
-    phase: 'tip', phaseT: 0, q: 1, clock: TUNE.quarterLen, shotClock: TUNE.shotClock,
+    phase: 'tip', phaseT: 0, shotClock: TUNE.shotClock,
     score: [0, 0], poss: -1, inb: -1, nextPoss: 0, lastTeam: -1,
     ball: { state: 'loose', owner: -1, x: 0, y: 4, z: 1.6, vx: 0, vy: 0, vz: 9.2, age: 0 },
     p: [], ev: [],
@@ -190,7 +190,7 @@ function shotChance(s, p, d, q, layup) {
   if (p.seal > 0) c += o.d < 1.9 && o.p.state !== 'fallen' ? (1.9 - o.d) * 0.1 : 0; // pivotin jälkeen puolustaja on selän takana
   if (p.kin > s.t) c += KIN.shot;
   if (p.fire) c += 0.3;
-  c += clamp((s.score[1 - p.team] - s.score[p.team]) * 0.008, -0.07, 0.07); // tasoittaa karkaavia pelejä
+  c += clamp((s.score[1 - p.team] - s.score[p.team]) * 0.015, -0.07, 0.07); // tasoittaa karkaavia pelejä
   if (s.human >= 0 && p.team !== s.human) c += [-0.12, -0.03, 0.05][s.level];
   return clamp(c + TUNE.shotBonus, 0.02, p.fire ? 0.99 : 0.96);
 }
@@ -215,7 +215,7 @@ function release(s, p, q, layup) {
   const dist = hyp(tx - b.x, ty - b.y);
   const top = Math.max(C.rimZ, b.z) + (hook ? 0.95 : tent || (layup && bags(p)) ? 0.14 : fl ? 1.5 + dist * 0.17 : layup ? 0.35 : (p.moves?.shot === 'brow' ? 1.15 : 0.75) + dist * 0.17); // otsalta lähtevä heitto kaartuu korkeammalle
   const vz = Math.sqrt(2 * BG * (top - b.z)), T = vz / BG + Math.sqrt((2 * (top - C.rimZ)) / BG);
-  Object.assign(b, { state: 'shot', owner: -1, vx: (tx - b.x) / T, vy: (ty - b.y) / T, vz, age: 0, sure: make, by: p.i, pts: three ? 3 : 2, kind: layup ? 'layup' : fl ? 'float' : 'jump', d, tried: 0, touched: false, fire: !!p.fire, q });
+  Object.assign(b, { state: 'shot', owner: -1, vx: (tx - b.x) / T, vy: (ty - b.y) / T, vz, age: 0, sure: make, by: p.i, pts: three ? TUNE.pts3 : TUNE.pts2, three, kind: layup ? 'layup' : fl ? 'float' : 'jump', d, tried: 0, touched: false, fire: !!p.fire, q });
   p.box.fga++;
   p.released = true;
   p.t = 0; p.state = 'follow';
@@ -273,7 +273,7 @@ function steal(s, p) {
   }
 }
 // tiukka paikka: vastustaja lähellä koria, heittokello lopussa tai ottelu ratkeamassa
-const tight = (s, o) => distHoop(s, o) < 4.5 || s.shotClock < 5 || (s.q >= 4 && s.clock < 20);
+const tight = (s, o) => distHoop(s, o) < 4.5 || s.shotClock < 5 || matchPoint(s, 0) || matchPoint(s, 1);
 // Kikan vaiheet pelin ajassa (sekunteja). Näyttö hidastaa ne: main.js.
 export const THUMB = { aim: 0.2, hit: 0.32, end: 0.72, cd: 20, reach: 1.35 };
 // 0 = ei käytössä, 1 = muuten valmis mutta liian kaukana, 2 = toimii nyt
@@ -359,11 +359,14 @@ function shove(s, p) {
   emit(s, 'dash', { i: p.i });
 }
 
-function score(s, p, pts, kind) {
+// Ottelupallo: yksi tavallinen kori ratkaisee
+export const matchPoint = (s, t) => s.score[t] + TUNE.pts2 >= TUNE.winScore;
+function score(s, p, pts, kind, three) {
+  const was = matchPoint(s, p.team);
   s.score[p.team] += pts;
   p.box.pts += pts; p.box.fgm++;
   if (kind === 'dunk') p.box.dunk++;
-  if (pts === 3) p.box.three++;
+  if (three) p.box.three++;
   // tuli: kolme peräkkäistä koria samalta pelaajalta, sammuu kun vastustaja tekee korin
   for (const o of s.p) if (o.team !== p.team && o.fire) { o.fire = 0; o.streak = 0; emit(s, 'fireout', { i: o.i }); }
   p.streak++;
@@ -377,7 +380,8 @@ function score(s, p, pts, kind) {
   let inb = closestOf(s, s.inTeam, hoopX(s, p.team), C.hoopY);
   if (s.inTeam === s.human && inb === s.ctrl) inb = mateOf(inb);
   s.inb = inb;
-  emit(s, 'score', { i: p.i, team: p.team, pts, kind, hot, d: s.ball.d, q: s.ball.q, far: p.dk?.far, dk: p.dk?.kind, alley: kind === 'dunk' && p.dk?.alley });
+  emit(s, 'score', { i: p.i, team: p.team, pts, three, kind, hot, d: s.ball.d, q: s.ball.q, far: p.dk?.far, dk: p.dk?.kind, alley: kind === 'dunk' && p.dk?.alley });
+  if (s.score[p.team] >= TUNE.winScore) { s.won = true; emit(s, 'buzzer'); } else if (!was && matchPoint(s, p.team)) emit(s, 'match', { team: p.team });
 }
 
 /* ---------- pelaajat ---------- */
@@ -571,7 +575,7 @@ function stepDunk(s, p) {
       const side = sideOf(s, p.team);
       Object.assign(b, { state: 'dead', owner: -1, x: side * C.hoopX, y: C.hoopY, z: C.rimZ - 0.15, vx: 0, vy: 0, vz: -6, age: 0, sure: false, by: p.i, d: 0 });
       p.box.fga++;
-      score(s, p, 2, 'dunk');
+      score(s, p, TUNE.pts2, 'dunk');
       setState(p, 'hang');
     } else { setState(p, 'follow'); }
   }
@@ -630,7 +634,7 @@ function stepBall(s) {
     const by = b.by != null && s.p[b.by].team === team ? s.p[b.by] : s.p[team * 2];
     const swish = !b.touched;
     b.state = 'dead'; b.vx *= 0.12; b.vy *= 0.12; b.vz = -3.2; b.age = 0; b.sure = false;
-    if (s.phase === 'live') { emit(s, 'net', { side, swish }); score(s, by, b.pts || 2, b.kind || 'jump'); }
+    if (s.phase === 'live') { emit(s, 'net', { side, swish }); score(s, by, b.pts || TUNE.pts2, b.kind || 'jump', b.three); }
     return;
   }
   if (!b.sure && b.state !== 'dead') {
@@ -709,13 +713,6 @@ const NONE = {};
 export function step(s, inputs) {
   s.ev.length = 0; s.t += DT;
   if (s.phase === 'over') { for (const p of s.p) stepPlayer(s, p, NONE); stepBall(s); return; }
-  if (s.phase === 'break') {
-    s.phaseT += DT;
-    for (const p of s.p) stepPlayer(s, p, NONE);
-    stepBall(s);
-    if (s.phaseT > 2.6) startPeriod(s);
-    return;
-  }
   for (const p of s.p) stepPlayer(s, p, inputs[p.i] || NONE);
   // pelaajat eivät mene toistensa läpi
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
@@ -737,22 +734,17 @@ export function step(s, inputs) {
 
   if (s.phase === 'score') {
     s.phaseT += DT;
+    if (s.won) { if (s.phaseT > 1.2) endGame(s); return; }
     const q = s.p[s.inb], b = s.ball;
     if (s.phaseT > 0.55 && q.state === 'move' && ((hyp(q.x - b.x, q.y - b.y) < 0.9 && b.z < 1.9) || s.phaseT > 2.4)) {
-      if (s.clock <= 0) return endPeriod(s);
       s.phase = 'live'; give(s, q); q.grace = 0.8; emit(s, 'pickup', { i: q.i });
     }
-    if (s.clock <= 0 && s.phaseT > 1.2) endPeriod(s);
     return;
   }
   if (s.phase === 'live') {
-    const b = s.ball, was = s.clock;
-    s.clock = Math.max(0, s.clock - DT);
-    if (s.clock > 0 && s.clock < 5 && Math.ceil(was) !== Math.ceil(s.clock)) emit(s, 'tick');
-    if (was > 0 && s.clock <= 0) emit(s, 'buzzer');
-    if (b.state === 'held') s.shotClock -= DT;
+    const b = s.ball, was = s.shotClock;
+    if (b.state === 'held') { s.shotClock -= DT; if (s.shotClock > 0 && s.shotClock < 5 && Math.ceil(was) !== Math.ceil(s.shotClock)) emit(s, 'tick'); }
     const inAir = b.state === 'shot' || (b.state === 'held' && ['dunk', 'layup', 'shot', 'dip'].includes(s.p[b.owner].state)) || (b.state === 'pass' && b.alley);
-    if (s.clock <= 0 && !inAir) return endPeriod(s);
     if (s.shotClock <= 0 && b.state === 'held' && !inAir) {
       const t = 1 - s.p[b.owner].team; emit(s, 'violation', { team: t });
       const q = s.p[closestOf(s, t, b.x, b.y)];
@@ -760,21 +752,8 @@ export function step(s, inputs) {
     }
   }
 }
-function endPeriod(s) {
-  s.phaseT = 0;
-  if (s.q >= 4 && s.score[0] !== s.score[1]) { s.phase = 'over'; emit(s, 'over', { win: s.score[0] > s.score[1] ? 0 : 1 }); }
-  else { s.phase = 'break'; emit(s, 'period', { q: s.q }); }
+function endGame(s) {
+  s.phaseT = 0; s.phase = 'over'; emit(s, 'over', { win: s.score[0] > s.score[1] ? 0 : 1 });
   if (s.ball.state === 'held') loose(s, 0, 0, 1);
   s.ball.state = 'dead';
-}
-function startPeriod(s) {
-  s.q++; s.clock = s.q > 4 ? TUNE.quarterLen / 2 : TUNE.quarterLen;
-  if (s.q === 3) s.flip = -1;
-  const t = s.q % 2; // vuorotellen
-  const a = [[-1.2, 4], [-3.5, 1.8], [1.8, 4], [4.5, 5.6]];
-  if (t === 1) { a[0] = [-1.8, 4]; a[1] = [-4.5, 5.6]; a[2] = [1.2, 4]; a[3] = [3.5, 1.8]; }
-  place(s, a);
-  s.lastTeam = -1; s.phase = 'live';
-  const p = s.p[t * 2]; give(s, p); p.grace = 0.8; s.shotClock = TUNE.shotClock;
-  emit(s, 'start', { q: s.q });
 }

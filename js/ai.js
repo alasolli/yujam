@@ -56,7 +56,7 @@ function withBall(s, p, a, out, tick, sk) {
     a.wantTurbo = p.turbo > 0.25 && (d < (p.moves?.mind === 'scorer' ? 10 : 7.5) || !front) ;
     if (rnd(s) < 0.12) a.lane = rnd(s) < 0.5 ? -1 : 1;
     if (s.phase === 'live' && p.state === 'move') {
-      const R = rnd(s), urgent = s.shotClock < 2.5 || s.clock < 1.2;
+      const R = rnd(s), urgent = s.shotClock < 2.5;
       const range = dunkRange(p);
       if (pivotReady(s, p) && !p.cd && o.d < 1.5 && R < 0.4) { out.special = true; return out; }
       if (tentReady(s, p) && R < 0.32) { out.shoot = true; aim(p, hx, out); return out; }

@@ -49,7 +49,7 @@ function demo() { mode = 'menu'; setup(shuffled().slice(0, 4), 'green', -1, Date
 function start() {
   au.unlock(); goFull();
   setup(opt.four, opt.outfit, 0, Date.now() | 0); mode = 'play'; show(null); input.reset(); input.enabled = true; hintT = store.get('played', 0) < 3 ? 12 : 0;
-  R.call('PELI ALKAA!', '#fff', 0.85, 1.3); au.play('buzzer');
+  R.call(TUNE.winScore === 10 ? 'KYMMENESTÄ POIKKI!' : 'PELI ALKAA!', '#fff', 0.85, 1.3); au.play('buzzer');
 }
 function goFull() {
   if (!matchMedia('(pointer:coarse)').matches) return; const d = document.documentElement;
@@ -70,7 +70,6 @@ function onEvents() {
     if (HIT[e.type]) { stop = Math.max(stop, HIT[e.type][0] * TUNE.slowmo); const me = e.i === S.ctrl || e.to === S.ctrl; if (me) au.buzz(HIT[e.type][1]); }
     if (e.type === 'tentacle' && e.i === S.ctrl && S.p[e.i].thread) slow = 0.75 * TUNE.slowmo; // oma lonkeroheitto näkyy hidastettuna
     if (e.type === 'over') endT = 1.8;
-    if (e.type === 'period') au.play('buzzer');
   }
 }
 R.onRant = () => mode === 'play' && au.play('rant');
@@ -79,7 +78,7 @@ R.onDribble = () => mode === 'play' && au.play('dribble');
 function results() {
   if (mode !== 'play') return; mode = 'over'; input.enabled = false; store.set('played', store.get('played', 0) + 1);
   const win = S.score[0] > S.score[1], T = R.teams; $('resT').textContent = win ? 'VOITTO!' : 'TAPPIO'; $('resS').textContent = `${T[0].name} ${S.score[0]} – ${S.score[1]} ${T[1].name}`;
-  $('resB').innerHTML = '<tr><th></th><th>Pisteet</th><th>Heitot</th><th>Donkit</th><th>Kolmoset</th><th>Torjunnat</th><th>Riistot</th></tr>' + S.p.map((p) => `<tr><td><i style="background:${T[p.team].col}"></i>${R.names[p.i]}</td><td><b>${p.box.pts}</b></td><td>${p.box.fgm}/${p.box.fga}</td><td>${p.box.dunk}</td><td>${p.box.three}</td><td>${p.box.blk}</td><td>${p.box.stl}</td></tr>`).join('');
+  $('resB').innerHTML = '<tr><th></th><th>Pisteet</th><th>Heitot</th><th>Donkit</th><th>Kaukaa</th><th>Torjunnat</th><th>Riistot</th></tr>' + S.p.map((p) => `<tr><td><i style="background:${T[p.team].col}"></i>${R.names[p.i]}</td><td><b>${p.box.pts}</b></td><td>${p.box.fgm}/${p.box.fga}</td><td>${p.box.dunk}</td><td>${p.box.three}</td><td>${p.box.blk}</td><td>${p.box.stl}</td></tr>`).join('');
   $('next').textContent = win && canDraw ? 'Uudet vastustajat' : 'Uusinta'; show('over');
 }
 

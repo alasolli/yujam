@@ -25,5 +25,5 @@ const id = (p) => p, rot = ([x, y], w) => [w - y, x];
 const [p1] = await Promise.all([drive(844, 390, 'vaaka', id), drive(390, 844, 'pysty', rot), drive(568, 320, 'pieni', id)]);
 await p1.tap('#pause'); await p1.screenshot({ path: out + '/pause.png' }); await p1.tap('#paused .toTune'); await p1.tap('#knobs button[data-d="1"]'); await p1.screenshot({ path: out + '/tune.png' });
 await p1.tap('#tune .back'); await p1.tap('#paused .toHelp'); await p1.screenshot({ path: out + '/help.png' }); await p1.tap('#help .back'); await p1.tap('#resume');
-await p1.evaluate(() => { dbg.S.q = 4; dbg.S.score = [31, 20]; dbg.S.clock = 0.1; dbg.S.ball.state === 'dead' || 0; }); await p1.waitForSelector('#over:not([hidden])', { timeout: 15000 }); await p1.screenshot({ path: out + '/over.png' });
+await p1.evaluate(() => { dbg.S.score = [9, 6]; dbg.S.phase = 'score'; dbg.S.phaseT = 0; dbg.S.won = true; dbg.S.score[0]++; }); await p1.waitForSelector('#over:not([hidden])', { timeout: 15000 }); await p1.screenshot({ path: out + '/over.png' });
 await b.close();

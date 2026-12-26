@@ -10,7 +10,7 @@ for (let g = 0; g < N; g++) {
   let n = 0;
   while (s.phase !== 'over' && n < 60 * 900) {
     step(s, s.p.map((p) => think(s, p.i))); n++;
-    for (const e of s.ev) { const k = e.type === 'score' ? 'score:' + e.kind + (e.pts === 3 ? '3' : '') : e.type; tot[k] = (tot[k] || 0) + 1; }
+    for (const e of s.ev) { const k = e.type === 'score' ? 'score:' + e.kind + (e.three ? '3' : '') : e.type; tot[k] = (tot[k] || 0) + 1; }
     for (const p of s.p) if (![p.x, p.y, p.z, s.ball.x, s.ball.z].every(Number.isFinite)) throw Error('NaN ' + g + ' ' + n);
   }
   if (s.phase !== 'over') { stuck++; console.log('STUCK', g, s.phase, s.ball, s.p.map((p) => p.state)); }

@@ -17,7 +17,9 @@ export const DEFAULTS = {
   shovePower: 1,
   blockChance: 0.75,
   slowmo: 1,           // hidastusten ja iskupysäytysten voimakkuus
-  quarterLen: 60,
+  winScore: 10,        // tästä poikki: ensimmäinen, joka saa näin monta pistettä, voittaa
+  pts2: 1,             // tavallisen korin arvo
+  pts3: 2,             // kaukoheiton arvo
   shotClock: 20,
 };
 // Valikon temponappi: kerroin koko pelin nopeudelle
@@ -39,5 +41,7 @@ export const KNOBS = [
   ['shovePower', 'Taklauksen voima', 0.5, 2, 0.1],
   ['blockChance', 'Torjunnan onnistuminen', 0.3, 1, 0.05],
   ['slowmo', 'Hidastukset', 0, 2, 0.25],
-  ['quarterLen', 'Neljänneksen pituus (s)', 30, 180, 15],
+  ['winScore', 'Pisteet voittoon', 5, 30, 1],
+  ['pts2', 'Korin pisteet', 1, 2, 1],
+  ['pts3', 'Kaukoheiton pisteet', 2, 3, 1],
 ];

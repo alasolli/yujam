@@ -50,8 +50,8 @@ export class Renderer {
         else if (e.kind === 'layup' && p.moves?.finish === 'tentacle') this.call(p.thread ? 'LONKERO!' : 'YLETTYYPÄ!', '#fff', 0.8, 0.9);
         else if (e.kind === 'layup' && p.moves?.finish === 'scoop') this.call('ALAKAUTTA!', '#fff', 0.75, 0.9);
         else if (e.kind === 'layup' && p.moves?.finish === 'bag') this.call('PUSSIIN!', '#fff', 0.8, 0.9);
-        else if (e.kind === 'float') this.call(e.pts === 3 ? 'KOLMOSFLOATERI!' : 'FLOATERI!', e.pts === 3 ? '#ffe14a' : '#fff', e.pts === 3 ? 0.85 : 0.75, 0.9);
-        else if (e.pts === 3) this.call(e.d > 9 ? 'KAUKAA!' : 'KOLMONEN!', '#ffe14a', 0.9);
+        else if (e.kind === 'float') this.call(e.three ? 'KAKKOSFLOATERI!' : 'FLOATERI!', e.three ? '#ffe14a' : '#fff', e.three ? 0.85 : 0.75, 0.9);
+        else if (e.three) this.call(e.d > 9 ? 'KAUKAA!' : 'KAKKONEN!', '#ffe14a', 0.9);
         if (p.moves?.cheer === 'star' && !e.hot) this.call(['TIETENKIN.', 'KIITOS, KIITOS.', 'OLEN PARAS!'][p.box.fgm % 3], '#ffe14a', 0.5, 1.3, 1);
         const w = this.proj(side * C.hoopX, C.hoopY, C.rimZ);
         this.parts.push({ txt: '+' + e.pts, x: side * (C.hoopX - 0.9), y: C.hoopY, z: C.rimZ + 0.5, vx: 0, vy: 0, vz: 1.2, g: 0, life: 1.1, t: 0, col });
@@ -71,8 +71,7 @@ export class Renderer {
       case 'poster': this.shake = 0.35; this.sparks(p.x, p.y, p.z + 1, 8, ['#fff']); break;
       case 'ankle': this.call('NILKAT MENI!', '#fff', 0.7); break;
       case 'violation': this.call('AIKA LOPPUI', '#ff6b5a', 0.6); break;
-      case 'period': this.call(e.q < 4 ? e.q + '. NELJÄNNES OHI' : 'JATKOAIKA!', '#fff', 0.7, 2.2); break;
-      case 'start': this.call(e.q > 4 ? 'JATKOAIKA' : e.q + '. NELJÄNNES', '#fff', 0.7, 1.1); break;
+      case 'match': this.call('OTTELUPALLO!', '#ffe14a', 0.7, 1.4, 1); break;
       case 'over': this.hype = 1; break;
     }
   }
@@ -368,9 +367,10 @@ export class Renderer {
       if (s.poss === t && s.phase === 'live') { g.fillStyle = '#ffe14a'; g.beginPath(); g.arc(t ? x + w + 9 * u : x - 9 * u, y + h / 2, 4 * u, 0, TAU); g.fill(); }
     }
     g.fillStyle = '#fff6e2'; g.beginPath(); g.roundRect(cx - 36 * u, y - 2 * u, 72 * u, h + 14 * u, 8 * u); g.fill(); g.lineWidth = 2.5 * u; g.strokeStyle = INK; g.stroke();
-    const m = Math.floor(s.clock / 60), sec = s.clock < 10 && s.phase !== 'break' ? s.clock.toFixed(1) : m + ':' + String(Math.floor(s.clock % 60)).padStart(2, '0');
-    g.fillStyle = s.clock < 10 ? '#d8232a' : INK; g.textAlign = 'center'; g.font = `400 ${19 * u}px ${DISPLAY}`; g.fillText(sec, cx, y + 15 * u);
-    g.font = `700 ${13.5 * u}px ${TEXT}`; g.fillStyle = s.shotClock < 5 && s.phase === 'live' ? '#d8232a' : '#6b5545'; g.fillText((s.q > 4 ? 'JA' : s.q + '. nelj.') + '  ' + Math.max(0, Math.ceil(s.shotClock)), cx, y + 34 * u);
+    // keskellä heittokello, alla voittoon tarvittavat pisteet
+    const sc = Math.max(0, Math.ceil(s.shotClock)), low = sc <= 5 && s.phase === 'live';
+    g.fillStyle = low ? '#d8232a' : INK; g.textAlign = 'center'; g.font = `400 ${21 * u}px ${DISPLAY}`; g.fillText(sc, cx, y + 15 * u);
+    g.font = `700 ${13.5 * u}px ${TEXT}`; g.fillStyle = '#6b5545'; g.fillText(TUNE.winScore + ' voittaa', cx, y + 34 * u);
     // huudot
     for (const c of this.calls) {
       if (c.delay > 0) { c.delay -= dt; continue; } c.t += dt; if (c.t > c.dur) continue;

@@ -388,7 +388,6 @@ function basePose(p, an, s) {
   const innocent = { ax: 0.5, ay: 0.52, bx: -0.66, by: 0.54, open: 1 }; // sormet auki, kädet suorina alaviistossa
   const octo = { ax: 0.6, ay: 0.02 + 0.1 * sin(an.time * 3), bx: -0.62, by: 0.04 + 0.1 * cos(an.time * 3), open: 1, wig: 1 }; // lonkerot levällään
   const wide = { hy: 0.68, fx: 0.5, nx: -0.5, fr: -0.08, nr: 0.08, ax: 0.62, ay: 0.3, bx: -0.72, by: 0.34, open: 1 }; // leveä haara-asento, kämmenet auki
-  const chin = { hy: 0.95, lean: 0, tilt: -0.16, fx: 0.12, fr: 0.12, nx: -0.12, nr: 0.12, ax: 0.1, ay: 0.5, bx: 0.3, by: 0.1 }; // pallo yhden käden varassa leuan alla, toinen käsi roikkuu
   // italialainen puhe käsillä: 1 = sormet supussa edestakaisin, 2 = kädet taivasta kohti
   const w9 = sin(an.time * 15), rant = !an.rant || has ? null : an.rant === 3 ? { lean: 0.06, tilt: -0.3, ax: 0.6, ay: 0.12 + 0.1 * w9, bx: -0.62, by: 0.14 + 0.1 * w9, open: 1 } // kädet levällään: mitä tuo muka oli
     : an.rant === 4 ? { lean: 0.12, tilt: -0.22, ax: 0.6, ay: 0.24, bx: 0.36, by: 0.3 - 0.2 * Math.abs(w9), open: 1 } // läpsii kyynärvarttaan: kädelle löi
@@ -423,7 +422,9 @@ function basePose(p, an, s) {
       if (mv.shot === 'stiff') { // kuin lankku: polvet eivät jousta, molemmat kädet suorina ylös, jalkaterät tuskin ojentuvat
         const k = Math.min(1, t / 0.2);
         return pose({ hy: 0.96, lean: -0.05, tilt: 0.02, fx: 0.1, fy: 0, fr: 0.12, nx: -0.1, ny: 0, nr: 0.12, ax: 0.4 - 0.3 * k, ay: 0.1 - 0.7 * k, bx: 0.26 - 0.3 * k, by: 0.12 - 0.76 * k, str: k }); }
-      if (mv.shot === 'push') return pose(chin);
+      if (mv.shot === 'push') { // leveä haara-asento, jalkapohjat maassa: pallo nousee rinnalta suoraan ylös
+        const d = Math.min(1, t / 0.12), k = Math.min(1, Math.max(0, (t - 0.12) / 0.2)), e = k * k * (3 - 2 * k);
+        return pose({ hy: 0.8 - 0.12 * d + 0.18 * e, lean: 0.12 - 0.12 * e, tilt: -0.12, fx: 0.38, nx: -0.38, ax: 0.4 - 0.08 * e, ay: 0.16 - 0.6 * e, bx: 0.32 - 0.04 * e, by: 0.2 - 0.66 * e }); }
       if (mv.shot === 'behind') { // pallo viedään kahdella kädellä pään taakse, selkä kaarella ja kyynärpäät pystyssä
         const k = Math.min(1, t / 0.16);
         return pose({ hy: 0.94, lean: -0.05 - 0.14 * k, tilt: -0.04, fx: 0.2, fy: -0.04, fr: 0.5, nx: -0.12, ny: 0.06, nr: 0.8, ax: 0.2 - 0.46 * k, ay: -0.5 + 0.04 * k, bx: 0.06 - 0.38 * k, by: -0.52 + 0.08 * k, back: t > 0.07 ? 1 : 0 }); }
@@ -437,8 +438,7 @@ function basePose(p, an, s) {
       return p.vz > 0 || p.t < 0.1
       ? pose({ hy: 0.95, lean: -0.06, tilt: -0.12, fx: 0.12, fy: -0.06, fr: 0.6, nx: -0.1, ny: -0.12, nr: 0.7, ax: 0.26, ay: -0.5, bx: 0.12, by: -0.52 })
       : pose({ hy: 0.93, lean: -0.1, tilt: -0.1, fx: 0.16, fy: 0.02, fr: 0.4, nx: -0.08, ny: 0.05, nr: 0.5, ax: 0.28, ay: -0.52, bx: 0.1, by: -0.55 });
-    case 'layup': if (mv.finish === 'push') return pose(chin);
-      if (mv.finish === 'bag') { const k = Math.min(1, t / (BAG.T * 0.6)); // suora käsi vie pallon renkaan yläpuolelle
+    case 'layup': if (mv.finish === 'bag') { const k = Math.min(1, t / (BAG.T * 0.6)); // suora käsi vie pallon renkaan yläpuolelle
         return pose({ hy: 0.96, lean: 0.06, tilt: -0.22, fx: 0.14, fy: 0.02, fr: 0.2, nx: -0.12, ny: 0, nr: 0.3, ax: 0.36, ay: 0.2, bx: 0.3 - 0.2 * k, by: 0.1 - 0.74 * k, str: 1 }); }
       if (mv.finish === 'hook') { const a = (0.62 + 1.12 * Math.min(1, t / HOOK_T)) * PI; // suora käsi kiertää alhaalta takaa sivukautta eteen
       return pose({ hy: 0.95, lean: -0.1 + 0.25 * Math.min(1, t / HOOK_T), tilt: -0.15, fx: 0.24, fy: 0.3, fr: 0.2, nx: -0.14, ny: -0.1, nr: 0.9, ax: 0.42, ay: 0.02, bx: cos(a) * 0.66 - 0.05, by: sin(a) * 0.46, str: 1 }); }
@@ -448,11 +448,12 @@ function basePose(p, an, s) {
       if (mv.knee) return pose({ hy: 0.97, lean: 0.02, tilt: -0.2, fx: -0.06, fy: -0.12, fr: 1, nx: 0.3, ny: 0.74, nr: 0.35, ...(mv.finish === 2 ? twoUp : { ax: 0.35, ay: 0.05, bx: 0.3, by: -0.6 }) });
       if (mv.finish === 'power') return pose({ hy: 0.95, lean: 0.06, tilt: -0.2, fx: 0.2, fy: -0.04, fr: 0.5, nx: -0.22, ny: -0.08, nr: 0.6, ...twoUp }); // jalat jäykkinä, molemmat kädet ylös
       return pose({ hy: 0.95, lean: 0.12, tilt: -0.2, fx: 0.22, fy: 0.42, fr: 0.2, nx: -0.18, ny: -0.1, nr: 0.9, ax: 0.35, ay: 0.05, bx: 0.3, by: -0.6 });
-    case 'follow': if (p.plant) { const k = Math.min(1, t / 0.12); // ranne napsahtaa alas ja sormet auki, jalat yhä tukevasti maassa
+    case 'follow': if (p.plant === 2) { const k = Math.min(1, t / 0.12); // ranne taittuu ja käsi jää ylös, jalat yhä maassa
+        return pose({ hy: 0.85, lean: 0.06, tilt: -0.16, fx: 0.38, nx: -0.38, ax: 0.48, ay: -0.52, bx: 0.16, by: 0.36, wr: 1.7 * k, open: 1 }); }
+      if (p.plant) { const k = Math.min(1, t / 0.12); // ranne napsahtaa alas ja sormet auki, jalat yhä tukevasti maassa
         return pose({ hy: 0.85, lean: 0.06, tilt: -0.16, fx: 0.38, nx: -0.38, ax: 0.48, ay: -0.52, bx: 0.16, by: 0.36, wr: 1.7 * k, open: 1 }); }
       if (mv.shot === 'squat' && s.ball?.kind === 'jump' && s.ball.by === p.i) return pose({ ...toePose(t + 0.3, 1), ax: 0.34, ay: -0.5, bx: 0.26, by: -0.6, open: 1, str: 0.6 }); // jää varpailleen seisomaan
       if (mv.gait === 'low' && s.ball?.kind === 'jump' && s.ball.by === p.i) return pose({ hy: 0.8, lean: 0.02, tilt: -0.16, fx: 0.26, fr: 0.25, nx: -0.22, nr: 0.35, ax: 0.42, ay: -0.3, bx: 0.36, by: -0.56, wr: 0.8 });
-      if (mv.shot === 'push' && s.ball?.by === p.i && s.ball.kind !== 'dunk') return pose({ hy: 0.95, lean: 0.06, tilt: -0.14, fx: 0.14, fr: 0.12, nx: -0.14, nr: 0.15, ax: 0.1, ay: 0.5, bx: 0.58, by: -0.3, str: 1, open: 1 }); // käsi jää seipäänä ylös
       if (mv.shot === 'stiff' && s.ball?.kind === 'jump' && s.ball.by === p.i) return pose({ hy: 0.96, lean: -0.03, tilt: -0.06, fx: 0.1, fr: 0.1, nx: -0.1, nr: 0.1, ax: 0.26, ay: -0.6, bx: 0, by: -0.66, open: 1, str: 1 }); // kädet jäävät tönkkönä ylös
       if (mv.finish === 'bag' && s.ball?.kind === 'layup' && s.ball.by === p.i) return pose({ hy: 0.96, lean: 0.1, tilt: -0.2, fx: 0.14, fr: 0.15, nx: -0.12, nr: 0.2, ax: 0.36, ay: 0.24, bx: 0.3, by: -0.6, str: 1, open: 1 }); // käsi jää renkaan päälle
       if (mv.shot === 'brow' && s.ball?.kind === 'jump' && s.ball.by === p.i) return pose({ hy: 0.98, lean: 0.02, tilt: -0.2, fx: 0.06, fy: -0.05, fr: 0.9, nx: -0.05, ny: -0.06, nr: 0.95, ax: 0.4, ay: -0.6, bx: 0.36, by: -0.04, wr: 1.4 }); // käsi jää ylös, ranne taittuu

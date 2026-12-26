@@ -14,8 +14,8 @@ const release = (s, p) => (p.state === 'shot' ? p.t < apexT(p) : true); // pää
 const dir = (p, x, y) => { const dx = x - p.x, dy = y - p.y, d = hyp(dx, dy); return d < 0.1 ? { x: 0, y: 0 } : { x: dx / d, y: dy / d }; };
 const toHoop = (s, p) => dir(p, hoopX(s, p.team), C.hoopY);
 
-const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Työntö leuan alta', planted: 'Tukeva kierreheitto' };
-const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta sisään', bag: 'Pussitus', push: 'Työntö korin alta', power: 'Voimalla korin alta', 2: 'Kaksin käsin korille' };
+const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Tukeva heitto maasta', planted: 'Tukeva kierreheitto' };
+const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta sisään', bag: 'Pussitus', push: 'Tukeva heitto korin alta', power: 'Voimalla korin alta', 2: 'Kaksin käsin korille' };
 const POST = { pivot: 'Pivot ja tömistys', spin: 'Pivot, kolme käännöstä', shoulder: 'Olkapäällä tilaa', fake: 'Olkapääkikka' };
 const POST_END = { pivot: PIVOT.end, shoulder: SHOULDER.end, fake: FAKE.end };
 const GUARD = { innocent: 'Viaton puolustus', tentacle: 'Lonkeropuolustus', wide: 'Leveä puolustus', wall: 'Muuripuolustus' };
@@ -33,7 +33,7 @@ export function clipsFor(c) {
     : { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: scored('jump') });
   add('lay', fl ? 'Floateri korin alta' : FINISH[m.finish] || (m.plain ? 'Peruskori' : 'Korin alta'), !fl && (m.finish || m.plain), {
     at: [3.6, 2.6], foe: m.finish === 'tentacle' ? [8.7, 4.3] : null,
-    in: (s, p) => ({ ...(p.state === 'move' && s.ball.owner === 0 ? toHoop(s, p) : {}), shoot: s.ball.owner === 0 && distHoop(s, p) < 2.6 && release(s, p) }), want: scored(fl ? 'float' : 'layup') });
+    in: (s, p) => ({ ...(p.state === 'move' && s.ball.owner === 0 ? toHoop(s, p) : {}), shoot: s.ball.owner === 0 && distHoop(s, p) < 2.6 && release(s, p) }), want: scored(fl ? 'float' : m.shot === 'push' ? 'jump' : 'layup') });
   if (!noDunk) {
     const far = dunkRange(P) * 0.96, k = far / 5, one = m.finish === 2 || m.finish === 'power';
     const kinds = one ? ['twohand'] : [...new Set(['twohand', ...(k > 0.75 ? ['spin', 'heli', 'tomahawk'] : k > 0.4 ? ['tomahawk', 'windmill', 'spin'] : ['tomahawk'])])];

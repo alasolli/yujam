@@ -51,7 +51,7 @@ const st = (spd, sht, dnk, stl, blk, pwr) => ({ spd, sht, dnk, stl, blk, pwr });
 //   yell: huutaa kuvion silloin tällöin, kun oma joukkue lähtee hyökkäykseen (YELL, sim.js; teksti render.js)
 //   rant 'fi': kiroilee äänekkäästi (siivotusti), kun häneltä riistetään tai torjutaan · temper: kiehahtaa samalla hetkeksi: nopeampi ja lujempi, mutta heitto huononee (MAD, sim.js)
 //   mind 'shooter': tekoäly heittää tavallista useammin, kun paikka on auki
-//   gait 'block': jäykkä haara-askel, vartalo keinuu yhtenä kappaleena, kiihtyy ja kääntyy hitaasti · shot 'push' ja finish 'push': yhden käden työntö leuan alta, ei donkkeja
+//   gait 'block': jäykkä haara-askel, vartalo keinuu yhtenä kappaleena, kiihtyy ja kääntyy hitaasti · shot 'push' ja finish 'push': heittää aina jalat tukevasti maassa, myös korin alta, ei donkkeja
 //   post 'fake': ylisuuri olkapääkikka, kun puolustaja on lähellä (Pyöri-nappi); korin alla myös heittonappi tekee sen ennen heittoa
 //   shot 'planted': heittää maasta molemmat jalat tukevasti paikallaan: matala kaari ja paljon kierrettä
 //   reach: kuinka monta metriä käsi yltää muita korkeammalle: torjunnat ja levypallot onnistuvat melkein hyppäämättä

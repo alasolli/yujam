@@ -1,0 +1,167 @@
+import { TUNE, DEFAULTS, KNOBS } from './tuning.js';
+import { newGame, step, DT } from './sim.js';
+import { think } from './ai.js';
+import { PLAYERS, OUTFITS, playerById } from './characters.js';
+import { Renderer, TEXT } from './render.js';
+import { drawCharacter, pose, poseFor, blend } from './rig.js';
+import { Input } from './input.js';
+import * as au from './audio.js';
+
+const $ = (id) => document.getElementById(id), stage = $('stage');
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('yujam.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('yujam.' + k, JSON.stringify(v)); } catch {} } };
+Object.assign(TUNE, store.get('tune', {}));
+const opt = { four: ['jyka', 'vipe', 'pitka-pena', 'lasse'], outfit: 'green', level: 1, lefty: false, sound: true, ...store.get('opt', {}) };
+const saveOpt = () => store.set('opt', opt);
+
+/* ---------- ruutu: pystyasennossa peli käännetään, jotta se on aina vaakana ---------- */
+let W = 0, H = 0, rot = false; const safe = { t: 0, r: 0, b: 0, l: 0 };
+const R = new Renderer($('c'));
+const input = new Input($('c'), (x, y) => (rot ? [y, innerWidth - x] : [x, y]));
+function layout() {
+  const w = innerWidth, h = innerHeight; rot = h > w; W = rot ? h : w; H = rot ? w : h;
+  stage.style.width = W + 'px'; stage.style.height = H + 'px'; stage.style.transform = rot ? `translateX(${w}px) rotate(90deg)` : '';
+  const c = getComputedStyle($('safe')), v = ['Top', 'Right', 'Bottom', 'Left'].map((k) => parseFloat(c['padding' + k]) || 0);
+  [safe.t, safe.r, safe.b, safe.l] = rot ? [v[1], v[2], v[3], v[0]] : v;
+  stage.style.setProperty('--sl', safe.l + 'px'); stage.style.setProperty('--sr', safe.r + 'px'); stage.style.setProperty('--st', safe.t + 'px'); stage.style.setProperty('--sb', safe.b + 'px');
+  stage.style.setProperty('--z', Math.min(1, W / 800, H / 365).toFixed(3));
+  R.resize(W, H, Math.min(devicePixelRatio || 1, 2)); input.lefty = opt.lefty; input.layout(W, H, safe);
+}
+addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 200));
+
+/* ---------- pelin kulku ---------- */
+let S, mode = 'menu', acc = 0, last = 0, prev, slow = 0, stop = 0, hintT = 0, endT = 1.8;
+const snap = (s) => ({ p: s.p.map((p) => [p.x, p.y, p.z]), b: [s.ball.x, s.ball.y, s.ball.z] });
+// four: pelaajien tunnukset, kaksi ensimmäistä pelaavat asussa `outfit`
+function setup(four, outfit, human, seed) {
+  const pl = four.map(playerById), T = [OUTFITS[outfit], OUTFITS[outfit === 'green' ? 'white' : 'green']];
+  S = newGame({ stats: pl.map((c) => c.st), seed, human, level: opt.level });
+  R.teams = T; R.chars = pl; R.names = pl.map((c) => c.name); R.calls = []; R.parts = []; R.cam.x = 0; prev = snap(S); acc = 0; S.meta = { four: [...four], outfit };
+}
+const shuffled = () => PLAYERS.map((p) => [Math.random(), p.id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+function demo() { mode = 'menu'; setup(shuffled().slice(0, 4), 'green', -1, Date.now() | 0); show('menu'); mark(); input.enabled = false; }
+function start() {
+  au.unlock(); goFull();
+  setup(opt.four, opt.outfit, 0, Date.now() | 0); mode = 'play'; show(null); input.reset(); input.enabled = true; hintT = store.get('played', 0) < 3 ? 12 : 0;
+  R.call('PELI ALKAA!', '#fff', 0.85, 1.3); au.play('buzzer');
+}
+function goFull() {
+  if (!matchMedia('(pointer:coarse)').matches) return; const d = document.documentElement;
+  try { (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d, { navigationUI: 'hide' })?.then?.(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch {}
+}
+function show(id) { for (const e of document.querySelectorAll('.scr')) e.hidden = e.id !== id; $('pause').hidden = mode !== 'play' || !!id; }
+
+const HIT = { shove: [0.06, 25], block: [0.07, 30], poster: [0.05, 20], steal: [0.03, 15] };
+function onEvents() {
+  for (const e of S.ev) {
+    R.event(e, S);
+    if (mode === 'menu') continue;
+    if (e.type === 'score') { if (e.kind === 'dunk') { au.play('dunk'); au.buzz(60); stop = 0.1 * TUNE.slowmo; slow = 0.35 * TUNE.slowmo; } if (e.hot === 'fire') au.play('fire'); }
+    else au.play(e.type, e);
+    if (e.type === 'shoot' && e.q > 0.82 && S.p[e.i].team === 0) au.play('perfect');
+    if (HIT[e.type]) { stop = Math.max(stop, HIT[e.type][0] * TUNE.slowmo); const me = e.i === S.ctrl || e.to === S.ctrl; if (me) au.buzz(HIT[e.type][1]); }
+    if (e.type === 'over') endT = 1.8;
+    if (e.type === 'period') au.play('buzzer');
+  }
+}
+R.onDribble = () => mode === 'play' && au.play('dribble');
+
+function results() {
+  if (mode !== 'play') return; mode = 'over'; input.enabled = false; store.set('played', store.get('played', 0) + 1);
+  const win = S.score[0] > S.score[1], T = R.teams; $('resT').textContent = win ? 'VOITTO!' : 'TAPPIO'; $('resS').textContent = `${T[0].name} ${S.score[0]} – ${S.score[1]} ${T[1].name}`;
+  $('resB').innerHTML = '<tr><th></th><th>Pisteet</th><th>Heitot</th><th>Donkit</th><th>Kolmoset</th><th>Torjunnat</th><th>Riistot</th></tr>' + S.p.map((p) => `<tr><td><i style="background:${T[p.team].col}"></i>${R.names[p.i]}</td><td><b>${p.box.pts}</b></td><td>${p.box.fgm}/${p.box.fga}</td><td>${p.box.dunk}</td><td>${p.box.three}</td><td>${p.box.blk}</td><td>${p.box.stl}</td></tr>`).join('');
+  $('next').textContent = win ? 'Uudet vastustajat' : 'Uusinta'; show('over');
+}
+
+export function frame(now) {
+  const raw = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (mode !== 'pause' && S) {
+    let dt = raw * TUNE.gameSpeed;
+    if (stop > 0) { stop -= raw; dt *= 0.04; } else if (slow > 0) { slow -= raw; dt *= 0.4; }
+    acc += dt;
+    while (acc >= DT) {
+      acc -= DT; prev = snap(S);
+      const inp = S.p.map((p) => (p.i === S.ctrl && S.human === p.team && mode === 'play' ? input.read() : think(S, p.i)));
+      if (mode === 'menu') for (const i of inp) i.special = i.special && S.ball.owner >= 0;
+      step(S, inp); onEvents();
+      if (S.phase === 'over' && mode === 'menu') demo();
+    }
+    R.draw(S, prev, acc / DT, dt, { demo: mode === 'menu' });
+    au.crowd(mode === 'play' ? R.hype : mode === 'menu' ? 0 : 0.4);
+    if (mode === 'play' || mode === 'over') R.hud(S, safe, raw);
+    if (mode === 'play' && S.phase === 'over' && (endT -= raw) <= 0) results();
+    if (mode === 'play') {
+      const me = S.p[S.ctrl], has = S.ball.owner === me.i, mine = S.ball.owner >= 0 && S.p[S.ball.owner].team === 0;
+      input.draw(R.g, has ? { shoot: 'HEITÄ', pass: 'SYÖTÄ', special: 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost);
+      if (hintT > 0) { hintT -= raw; hint(12 - hintT); }
+    }
+  }
+  if (!$('menu').hidden) drawCards(raw);
+}
+const HINTS = ['Työnnä tikku reunaan asti: turbo', 'Pidä HEITÄ pohjassa ja päästä irti hypyn huipulla', 'Turbo + HEITÄ korin lähellä: donkki'];
+function hint(t) { const g = R.g, s = input.touchUsed ? HINTS[Math.min(2, t / 4 | 0)] : ['Nuolet liikkuvat, Shift on turbo', 'J heittää: päästä irti hypyn huipulla. K syöttää, L pyörii', 'Shift + J korin lähellä: donkki'][Math.min(2, t / 4 | 0)]; g.font = `600 19px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(s).width + 30, y = H - 44 - safe.b; g.fillStyle = 'rgba(27,19,16,.86)'; g.beginPath(); g.roundRect(W / 2 - w / 2, y, w, 32, 16); g.fill(); g.fillStyle = '#fff6e2'; g.fillText(s, W / 2, y + 17); }
+
+/* ---------- valikko ---------- */
+let slot = 0; const figs = []; // liikkuvat hahmokuvat
+const fig = (cv, w, h, sc, x, y) => ({ g: cv.getContext('2d'), w, h, sc, x, y, an: { P: pose({}), time: Math.random() * 5, speed: 0, phase: 0, cheer: 0 }, i: figs.length });
+PLAYERS.forEach((p) => {
+  const b = document.createElement('button'); b.className = 'card'; b.innerHTML = `<canvas width="176" height="300"></canvas><strong>${p.name}</strong><span>#${p.num}</span>`;
+  b.onclick = () => { // jos pelaaja on jo kentällä, paikat vaihtuvat
+    const at = opt.four.indexOf(p.id); if (at >= 0) opt.four[at] = opt.four[slot]; opt.four[slot] = p.id; saveOpt(); au.unlock(); au.play('ui'); if (at < 0) slot = (slot + 1) % 4; mark(p.id); };
+  $('roster').append(b); figs.push(Object.assign(fig(b.firstChild, 176, 300, 122, 84, 290), { b, p }));
+});
+const slots = [...document.querySelectorAll('.slot')].map((b, i) => { b.innerHTML = '<canvas width="170" height="150"></canvas><strong></strong>'; b.onclick = () => { slot = i; au.unlock(); au.play('ui'); mark(opt.four[i]); }; return Object.assign(fig(b.firstChild, 170, 150, 150, 82, 330), { b }); });
+function mark(show = opt.four[slot]) {
+  const mine = OUTFITS[opt.outfit], theirs = OUTFITS[opt.outfit === 'green' ? 'white' : 'green'];
+  figs.forEach((f) => { const at = opt.four.indexOf(f.p.id); f.on = at >= 0; f.o = at < 0 ? mine : at < 2 ? mine : theirs; f.b.setAttribute('aria-pressed', f.on); f.b.dataset.side = at < 0 ? '' : at < 2 ? 'me' : 'foe'; });
+  slots.forEach((f, i) => { f.p = playerById(opt.four[i]); f.o = i < 2 ? mine : theirs; f.b.children[1].textContent = f.p.name; f.b.setAttribute('aria-pressed', i === slot); f.b.style.background = f.o.ui; f.b.style.color = f.o.uiInk; });
+  for (const b of $('level').children) b.setAttribute('aria-pressed', +b.dataset.v === opt.level);
+  const c = playerById(show); $('stats').innerHTML = `<b>${c.name}</b>` + [['spd', 'Nopeus'], ['sht', 'Heitto'], ['dnk', 'Donkki'], ['blk', 'Torjunta'], ['pwr', 'Voima']].map(([k, n]) => `<label>${n}<i style="--v:${c.st[k] * 10}%"></i></label>`).join('');
+}
+function drawCards(dt) {
+  for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); g.translate(f.x, f.y); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on ? 'happy' : 'calm' }); }
+}
+const newFoes = () => { opt.four = [...opt.four.slice(0, 2), ...shuffled().filter((id) => !opt.four.slice(0, 2).includes(id)).slice(0, 2)]; saveOpt(); };
+$('play').onclick = start;
+$('dice').onclick = () => { newFoes(); au.unlock(); au.play('ui'); mark(); };
+$('swap').onclick = () => { opt.outfit = opt.outfit === 'green' ? 'white' : 'green'; saveOpt(); au.unlock(); au.play('ui'); mark(); };
+$('level').onclick = (e) => { if (e.target.dataset.v) { opt.level = +e.target.dataset.v; saveOpt(); au.unlock(); au.play('ui'); mark(); } };
+$('next').onclick = () => { if (S.score[0] > S.score[1]) newFoes(); start(); };
+$('toMenu').onclick = $('quit').onclick = demo;
+$('pause').onclick = () => { if (mode === 'play') { mode = 'pause'; input.reset(); input.enabled = false; show('paused'); au.crowd(0); } };
+$('resume').onclick = () => { au.unlock(); mode = 'play'; input.enabled = true; show(null); };
+let back = 'menu'; for (const b of document.querySelectorAll('.toTune')) b.onclick = () => { back = b.dataset.b; knobs(); show('tune'); };
+for (const b of document.querySelectorAll('.toHelp')) b.onclick = () => { back = b.dataset.b; show('help'); };
+for (const b of document.querySelectorAll('.back')) b.onclick = () => show(back);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { $('pause').onclick(); au.suspend(); } else if (mode !== 'menu') au.unlock(); });
+for (const t of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(t, (e) => e.preventDefault());
+
+/* ---------- tuntuman säädöt ---------- */
+const fmt = (v) => String(+(+v).toFixed(2)).replace('.', ',');
+function knobs() {
+  $('knobs').innerHTML = KNOBS.map(([k, n, a, b, s], i) => `<div class="kn${TUNE[k] !== DEFAULTS[k] ? ' ch' : ''}"><span>${n}</span><button data-i="${i}" data-d="-1" aria-label="${n}, vähennä">−</button><output>${fmt(TUNE[k])}</output><button data-i="${i}" data-d="1" aria-label="${n}, lisää">+</button></div>`).join('')
+    + `<div class="kn"><span>Vasenkätinen ohjaus</span><button class="wide" id="lefty">${opt.lefty ? 'Päällä' : 'Pois'}</button></div><div class="kn"><span>Äänet ja värinä</span><button class="wide" id="sound">${opt.sound ? 'Päällä' : 'Pois'}</button></div>`;
+}
+$('knobs').onclick = (e) => {
+  const t = e.target; if (t.id === 'lefty') { opt.lefty = !opt.lefty; layout(); } else if (t.id === 'sound') au.snd.on = opt.sound = !opt.sound;
+  else if (t.dataset.d) { const [k, , a, b, s] = KNOBS[t.dataset.i]; TUNE[k] = +Math.min(b, Math.max(a, TUNE[k] + s * t.dataset.d)).toFixed(3); store.set('tune', Object.fromEntries(Object.keys(TUNE).filter((q) => TUNE[q] !== DEFAULTS[q]).map((q) => [q, TUNE[q]]))); } else return;
+  saveOpt(); knobs();
+};
+$('reset').onclick = () => { Object.assign(TUNE, DEFAULTS); store.set('tune', {}); knobs(); };
+$('copy').onclick = () => { const s = KNOBS.filter(([k]) => TUNE[k] !== DEFAULTS[k]).map(([k, n]) => `${n}: ${fmt(TUNE[k])} (oli ${fmt(DEFAULTS[k])})`).join('\n') || 'Oletussäädöt'; navigator.clipboard?.writeText(s).then(() => { $('copy').textContent = 'Kopioitu'; }, () => { $('copy').textContent = 'Kopiointi ei onnistunut'; }); setTimeout(() => ($('copy').textContent = 'Kopioi säädöt'), 1600); };
+
+/* ---------- kotinäyttö ja toiminta ilman verkkoa (vain omassa osoitteessa, ei upotettuna) ---------- */
+const framed = window.top !== window, installed = navigator.standalone || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches;
+if (framed || installed) document.documentElement.classList.add('app');
+if (!framed && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- käynnistys; kesken oleva peli säilyy, kun uusi versio latautuu ---------- */
+au.snd.on = opt.sound;
+export const dbg = { get S() { return S; }, R, input, start, get mode() { return mode; }, setup, TUNE };
+if (new URLSearchParams(location.search).has('dbg')) window.dbg = dbg;
+function boot(d) {
+  layout(); mark();
+  if (d && d.S && d.S.meta?.four && d.S.phase !== 'over') { setup(d.S.meta.four, d.S.meta.outfit, 0, 1); S = d.S; prev = snap(S); mode = 'pause'; show('paused'); } else demo();
+  if (!window.__manual) requestAnimationFrame(function f(t) { requestAnimationFrame(f); frame(t); });
+}
+const hot = window.claude?.hot; hot?.snapshot?.(() => (mode === 'play' || mode === 'pause' ? { S } : {}));
+hot?.ready ? hot.ready(boot) : boot(hot?.data);

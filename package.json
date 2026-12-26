@@ -1,0 +1,1 @@
+{"name":"yu-jam","private":true,"type":"module","scripts":{"balance":"node test/balance.mjs"}}

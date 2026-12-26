@@ -1,4 +1,4 @@
-// Kenttä, yleisö, kamera ja tehosteet. Lukee pelin tilaa, ei koskaan muuta sitä.
+// Koulun sali, kamera ja tehosteet. Lukee pelin tilaa, ei koskaan muuta sitä.
 import { C, clamp, hyp, sideOf, mateOf, apexT, THUMB, TURN, TENT, tentTip } from './sim.js';
 import { TUNE } from './tuning.js';
 import { drawCharacter, poseFor, pose, blend, shade } from './rig.js';
@@ -6,6 +6,8 @@ const KIN_TXT = ['BRO CONNECTION!', 'VELJEKSET!', 'VELI LÖYSI VELJEN!', 'SAMAA 
 
 const TAU = Math.PI * 2, INK = '#1b1310';
 const CAM = { cd: 13, ch: 6.6, phi: 0.285 };
+// Sali: takaseinä on heti sivurajan takana ja päädyt heti päätyrajojen takana. MIRROR = verhojen väliin jäävät peilit [x0, x1]
+const HALL = { x: 12.5, y: 9, h: 8, mirTop: 2.52, mirBot: 0.12, rail: 2.8, cross: 6.2 }, MIRROR = [[0.75, 4.75], [6.05, 10.6]];
 const cp = Math.cos(CAM.phi), sp = Math.sin(CAM.phi);
 export const DISPLAY = '"Bowlby One",Impact,sans-serif', TEXT = '"Barlow Condensed","Arial Narrow",sans-serif';
 
@@ -18,7 +20,7 @@ export class Renderer {
     this.cam = { x: 0, up: 0, zoom: 1 }; this.shake = 0; this.flash = 0; this.time = 0; this.hype = 0.3;
     this.parts = []; this.calls = []; this.an = [0, 1, 2, 3].map(() => ({ P: pose({}), phase: 0, drib: 0, time: 0, speed: 0 }));
     this.net = { 1: 0, '-1': 0 }; this.rim = { 1: 0, '-1': 0 }; this.trail = [];
-    this.crowd = makeCrowd(); this.balls = makeBall(); this.onDribble = () => {}; this.onRant = () => {}; this.say = null; this.rantN = 0;
+    this.wall = null; this.refl = []; this.balls = makeBall(); this.onDribble = () => {}; this.onRant = () => {}; this.say = null; this.rantN = 0;
   }
   resize(w, h, dpr) { this.W = w; this.H = h; this.dpr = dpr; this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr); }
 
@@ -128,7 +130,7 @@ export class Renderer {
     this.hype += ((s.phase === 'over' ? 0.9 : 0.25 + clamp(Math.abs(b.x) / 30, 0, 0.3)) - this.hype) * dt * 0.7;
 
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.arena(); this.floor();
+    this.arena(s, pp, b); this.floor();
 
     // varjot ja merkit
     for (const p of s.p) this.shadow(pp[p.i], p.state === 'fallen' ? 0.8 : 0.46);
@@ -158,46 +160,68 @@ export class Renderer {
     cm.x = c0.x; cm.up = c0.up;
   }
 
-  arena() {
-    const { g, W, H } = this;
-    const gr = g.createLinearGradient(0, 0, 0, H * 0.55); gr.addColorStop(0, '#0c1518'); gr.addColorStop(1, '#17343a'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    // katsomo rivi kerrallaan, takaa eteen
-    for (let r = 8; r >= 0; r--) {
-      const y = 10.4 + r * 1.05, z = 0.55 + r * 0.62, bob = Math.max(0, Math.sin(this.time * (5 + 5 * this.hype) + r * 1.9)) * 0.16 * this.hype * this.hype;
-      const [x0, y0, k] = this.proj(-24, y, z + bob);
-      const img = this.crowd[(r + (this.hype > 0.62 ? 3 : 0)) % 6], w = 12 * k, h = w * img.height / img.width;
-      for (let i = 0; i < 4; i++) { const x = x0 + i * w + ((r * 37) % 12) * k * 0.1; if (x < W && x + w > 0) g.drawImage(img, x, y0 - h, w + 1, h); }
-      const [, ys] = this.proj(0, y, z - 0.02); g.fillStyle = r % 2 ? '#0f2226' : '#12292e'; g.fillRect(0, ys, W, k * 0.62);
-      if (r > 3) { g.fillStyle = `rgba(8,16,19,${(r - 3) * 0.12})`; g.fillRect(0, y0 - h, W, h); }
+  // Takaseinä on valmiiksi piirretty kuva, jossa peilien kohdalla on aukot. Heijastus piirretään ensin niiden taakse.
+  arena(s, pp, b) {
+    const { g, W, H } = this, Y = HALL.y, [x0, y0, k] = this.proj(-HALL.x, Y, 0), yt = this.proj(0, Y, HALL.h)[1], kz = (y0 - yt) / HALL.h;
+    g.fillStyle = '#b9b39d'; g.fillRect(0, 0, W, H);
+    this.mirror(s, pp, b, x0, y0, k, kz);
+    const px = clamp(Math.round(2.85 * H / 23 * this.dpr), 24, 150); if (!this.wall || this.wall.px !== px) this.wall = makeWall(px);
+    g.drawImage(this.wall.c, x0, yt, 2 * HALL.x * k, y0 - yt);
+    // päätyseinät
+    for (const sd of [-1, 1]) {
+      const X = sd * HALL.x, cx = x0 + (sd > 0 ? 2 * HALL.x * k : 0); if (sd < 0 ? cx < 0 : cx > W) continue;
+      const quad = (za, zb, col, ya = Y, yb = -5) => { const c = (y, z) => (y === Y ? [cx, y0 - z * kz] : this.proj(X, y, z)), q = [c(ya, za), c(yb, za), c(yb, zb), c(ya, zb)]; g.beginPath(); q.forEach((v, i) => (i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1]))); g.closePath(); g.fillStyle = col; g.fill(); };
+      quad(0, HALL.h, '#aaa389'); quad(0, 1.5, '#7f9a97'); quad(1.5, 1.56, '#5d7673'); quad(0, 0.12, '#5b4030');
+      quad(0.15, 2, INK, 5.35, 2.65); quad(0.2, 1.95, '#345f92', 5.3, 4.03); quad(0.2, 1.95, '#345f92', 3.97, 2.7); // törmäyspatja korin alla
+      g.fillStyle = 'rgba(40,28,16,.35)'; g.fillRect(cx - 1, 0, 2, y0);
     }
-    // valokiilat
-    g.save(); g.globalCompositeOperation = 'lighter';
-    for (let i = -1; i <= 1; i++) { const x = W / 2 + i * W * 0.36 - this.cam.x * 8; g.fillStyle = 'rgba(255,240,200,.035)'; g.beginPath(); g.moveTo(x - 12, -10 + this.cam.up); g.lineTo(x + 12, -10 + this.cam.up); g.lineTo(x + W * 0.17, H * 0.6); g.lineTo(x - W * 0.17, H * 0.6); g.fill(); }
-    g.restore();
-    // mainoslaidat
-    const [ax, ay, ak] = this.proj(-16, 9.4, 0), bh = ak * 0.85, names = ['YU-59', 'KORISTA!', 'HYVÄ PELI', 'YU JAM', 'PALLO KÄY', 'JYTÄÄ'];
-    const cols = ['#e8452c', '#f4ead2', '#1b1310', '#ffc52e', '#f4ead2', '#e8452c'], ink = ['#fff3dc', '#1b1310', '#ffc52e', '#1b1310', '#e8452c', '#fff3dc'];
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `400 ${bh * 0.55}px ${DISPLAY}`;
-    for (let i = 0; i < 8; i++) { const x = ax + i * 4 * ak; if (x > W || x + 4 * ak < 0) continue; g.fillStyle = cols[i % 6]; g.fillRect(x, ay - bh, 4 * ak + 1, bh); g.fillStyle = ink[i % 6]; g.fillText(names[i % 6], x + 2 * ak, ay - bh * 0.47); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, ay - bh * 0.08, 4 * ak + 1, bh * 0.08); }
+    for (const sd of [-1, 1]) this.crossHoop(sd * HALL.cross);
+  }
+  mirror(s, pp, b, x0, y0, k, kz) {
+    const { g } = this, my = (y) => 2 * HALL.y - y, sx = (x) => x0 + (x + HALL.x) * k; if (sx(MIRROR[0][0]) > this.W) return;
+    g.save(); g.beginPath(); for (const [a, c] of MIRROR) g.rect(sx(a) - 2, y0 - HALL.mirTop * kz, (c - a) * k + 4, HALL.mirTop * kz); g.clip();
+    g.fillStyle = '#a9a48f'; g.fillRect(0, 0, this.W, y0);
+    const yf = this.proj(0, my(-1.2), 0)[1]; g.fillStyle = '#c98d50'; g.fillRect(0, yf, this.W, y0 - yf); g.fillStyle = '#5b4030'; g.fillRect(0, yf - 2, this.W, 3);
+    g.strokeStyle = 'rgba(255,246,226,.75)'; g.lineWidth = k * 0.06; const ln = (p) => { this.poly(p.map(([x, y]) => [x, my(y), 0])); g.stroke(); };
+    ln([[-11, 8], [11, 8], [11, 0], [-11, 0]]); ln([[0, 0], [0, 8]]); ln([[11, 2.4], [6, 2.4], [6, 5.6], [11, 5.6]]);
+    for (const i of [0, 1, 2, 3].sort((a, c) => pp[a].y - pp[c].y)) { // kauimpana peilissä se, joka on lähimpänä kameraa
+      const r = this.refl[i], q = pp[i], [x, y, kk] = this.proj(q.x, my(q.y), q.z); if (!r || x < sx(MIRROR[0][0]) - kk || x > sx(MIRROR[1][1]) + kk) continue;
+      this.shadow({ x: q.x, y: my(q.y), z: q.z }, 0.46);
+      g.save(); g.translate(x, y); g.scale(kk, kk); drawCharacter(g, this.chars[i], this.teams[s.p[i].team], this.an[i].P, r); g.restore();
+    }
+    if (s.ball.owner < 0) { const [x, y, kk] = this.proj(b.x, my(b.y), b.z); g.drawImage(this.balls, x - 0.185 * kk, y - 0.185 * kk, 0.37 * kk, 0.37 * kk); }
+    g.fillStyle = 'rgba(150,178,184,.36)'; g.fillRect(0, 0, this.W, y0); g.restore();
+  }
+  crossHoop(x) { // poikkikentän kori takaseinällä: vain koriste
+    const { g } = this, z = 2.62, r = 0.27, yb = HALL.y - 0.45, yr = yb - 0.4, k = this.proj(x, yb, z)[2]; if (Math.abs(x - this.cam.x) * k > this.W / 2 + k * 1.5) return;
+    g.lineJoin = g.lineCap = 'round';
+    for (const d of [-0.5, 0.5]) { this.poly([[x + d, HALL.y, z + 0.1], [x + d * 0.8, yb, z + 0.35]]); g.lineWidth = k * 0.09; g.strokeStyle = '#4a5254'; g.stroke(); }
+    const box = (w, z0, z1) => { this.poly([[x - w, yb, z0], [x + w, yb, z0], [x + w, yb, z1], [x - w, yb, z1]]); g.closePath(); };
+    box(0.8, z - 0.15, z + 0.85); g.lineWidth = k * 0.09; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#e6e2d3'; g.fill();
+    box(0.72, z - 0.07, z + 0.77); g.lineWidth = k * 0.03; g.strokeStyle = '#8d8a80'; g.stroke(); box(0.26, z + 0.08, z + 0.46); g.lineWidth = k * 0.04; g.strokeStyle = '#a8503a'; g.stroke();
+    const p = (a, v) => [x + Math.cos(a) * r * (1 - v * 0.4), yr + Math.sin(a) * r * (1 - v * 0.4), z - v * 0.42];
+    g.beginPath(); for (let i = 0; i < 9; i++) for (const d of [1, -1]) for (let j = 0; j < 3; j++) { const a = this.proj(...p((i + j * d / 2) / 9 * TAU, j / 3)), c = this.proj(...p((i + (j + 1) * d / 2) / 9 * TAU, (j + 1) / 3)); g.moveTo(a[0], a[1]); g.lineTo(c[0], c[1]); }
+    g.lineWidth = Math.max(0.8, k * 0.018); g.strokeStyle = 'rgba(245,242,230,.85)'; g.stroke();
+    this.poly([...Array(17)].map((_, i) => p(i / 16 * TAU, 0))); g.lineWidth = k * 0.085; g.strokeStyle = INK; g.stroke(); g.lineWidth = k * 0.05; g.strokeStyle = '#c4562f'; g.stroke();
   }
 
   poly(pts) { const g = this.g; g.beginPath(); pts.forEach((p, i) => { const q = this.proj(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); }
   floor() {
-    const { g, W, H } = this, E = 17;
-    const yTop = this.proj(0, 9.4, 0)[1];
-    g.fillStyle = '#7e3a22'; g.fillRect(0, yTop, W, H - yTop + 80);
-    // laudat: vaakasuuntaisia kaistoja
-    g.save(); this.poly([[-C.hl - 0.6, 0, 0], [C.hl + 0.6, 0, 0], [C.hl + 0.6, 8, 0], [-C.hl - 0.6, 8, 0]]); g.clip();
-    for (let i = 0; i < 20; i++) {
-      const y0 = i * 0.4, a = this.proj(0, y0, 0)[1], c = this.proj(0, y0 + 0.4, 0)[1], l = [0], r = [W];
-      g.fillStyle = ['#e39a4b', '#dc9143', '#e6a154', '#d98d40'][(i * 7) % 4]; g.fillRect(l[0], c, r[0] - l[0], a - c + 0.7);
+    const { g, W, H } = this, E = HALL.x, B = HALL.y;
+    const yTop = this.proj(0, B, 0)[1];
+    // laudat seinästä seinään: vaakasuuntaisia kaistoja
+    g.save(); this.poly([[-E, -4, 0], [E, -4, 0], [E, B, 0], [-E, B, 0]]); g.clip();
+    for (let i = -4; i < 23; i++) {
+      const y0 = B - (23 - i) * 0.4, a = this.proj(0, y0, 0)[1], c = this.proj(0, y0 + 0.4, 0)[1], l = [0], r = [W];
+      g.fillStyle = ['#e39a4b', '#dc9143', '#e6a154', '#d98d40'][((i + 4) * 7) % 4]; g.fillRect(l[0], c, r[0] - l[0], a - c + 0.7);
       g.fillStyle = 'rgba(110,50,15,.28)';
-      for (let j = 0; j < 9; j++) { const q = this.proj(-11 + j * 2.6 + ((i * 1.37) % 2.6), y0 + 0.2, 0); if (q[0] > 0 && q[0] < W) g.fillRect(q[0], c, 1.2, a - c); }
+      for (let j = 0; j < 10; j++) { const q = this.proj(-12.5 + j * 2.6 + (((i + 4) * 1.37) % 2.6), y0 + 0.2, 0); if (q[0] > 0 && q[0] < W) g.fillRect(q[0], c, 1.2, a - c); }
     }
-    g.restore();
     const s = this.s, GREEN = '#1f7f42';
     // valon heijastus
     const c0 = this.proj(0, 5, 0), rg = g.createRadialGradient(c0[0], c0[1], 0, c0[0], c0[1], W * 0.5); rg.addColorStop(0, 'rgba(255,235,180,.30)'); rg.addColorStop(1, 'rgba(255,235,180,0)'); g.fillStyle = rg; g.fillRect(0, yTop, W, H);
+    g.fillStyle = 'rgba(255,226,150,.38)'; this.poly([[-12, B, 0], [-10.85, B, 0], [-9.9, 6.7, 0], [-11.9, 6.7, 0]]); g.fill(); // eteisen valo avoimesta ovesta
+    g.restore();
     // keskiympyrä
     const circ = (cx, cy, r, a0 = 0, a1 = TAU) => [...Array(37)].map((_, i) => { const a = a0 + (a1 - a0) * i / 36; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0]; });
     g.fillStyle = '#fff'; this.poly(circ(0, 4, 1.7)); g.fill(); // seuran merkki
@@ -205,6 +229,11 @@ export class Renderer {
     for (const [c, a0, a1, tip] of [['#e6b043', 0.67 * PI, 1.46 * PI, [-0.2, 3.55, 0]], ['#cd4f54', 0.33 * PI, -0.46 * PI, [0.2, 3.55, 0]], ['#4a8f3c', 0.4 * PI, 0.6 * PI, [0, 4.1, 0]]]) { g.fillStyle = c; this.poly([...circ(0, 4, 1.62, a0, a1), tip]); g.fill(); }
     const line = (pts, w = 0.07) => { this.poly(pts); g.lineWidth = w * this.f / 17; g.stroke(); };
     g.lineJoin = 'round'; g.lineCap = 'butt';
+    // muiden lajien ja poikkikenttien rajat, kuten koulun saleissa: ohuina, etteivät ne sekoitu pelikenttään
+    for (const x of [-HALL.cross, HALL.cross]) { g.strokeStyle = 'rgba(38,84,150,.42)'; line([[x - 1.6, B, 0], [x - 1.6, 5.1, 0], [x + 1.6, 5.1, 0], [x + 1.6, B, 0]], 0.045); line(circ(x, 5.1, 1.3, PI, TAU), 0.045); }
+    g.strokeStyle = 'rgba(176,42,36,.38)'; line([[-8.4, 0.7, 0], [8.4, 0.7, 0], [8.4, 7.3, 0], [-8.4, 7.3, 0], [-8.4, 0.7, 0]], 0.045); for (const x of [-2.8, 2.8]) line([[x, 0.7, 0], [x, 7.3, 0]], 0.045);
+    // takaseinän varjo ja verhojen helma lattialla
+    g.fillStyle = 'rgba(60,28,8,.28)'; this.poly([[-E, B, 0], [E, B, 0], [E, B - 0.28, 0], [-E, B - 0.28, 0]]); g.fill();
     // maalialueet
     for (const sd of [-1, 1]) {
       const x = (v) => sd * v;
@@ -289,7 +318,7 @@ export class Renderer {
       const u = st === 'layup' ? clamp(p.t / TENT.T, 0, 1) : 1 - p.t / 0.24, tip = tentTip(s, p), c = this.proj(tip.x, tip.y, tip.z);
       reach = { k: u * u * (3 - 2 * u), x: ((c[0] - x) / k) * p.face, y: (c[1] - y) / k };
     }
-    drawCharacter(g, ch, team, an.P, { poke, reach, expr, face: p.face, ball, drawBall: (bx, by) => { if (p.fire) this.fireGlow(bx, by); g.save(); g.translate(bx, by); g.rotate(an.time * 6 * (ball && ball.x ? 1 : 0)); g.drawImage(this.balls, -0.185, -0.185, 0.37, 0.37); g.restore(); } });
+    drawCharacter(g, ch, team, an.P, this.refl[p.i] = { poke, reach, expr, face: p.face, ball, drawBall: (bx, by) => { if (p.fire) this.fireGlow(bx, by); g.save(); g.translate(bx, by); g.rotate(an.time * 6 * (ball && ball.x ? 1 : 0)); g.drawImage(this.balls, -0.185, -0.185, 0.37, 0.37); g.restore(); } });
     g.restore();
   }
   ghost(x, y, k, p, an, ch, team) { // vauhtiviivat donkkiin
@@ -320,8 +349,7 @@ export class Renderer {
     if (base[0] < -k * 4 || base[0] > this.W + k * 4) return;
     g.lineCap = g.lineJoin = 'round';
     const pipe = (pts, w, c) => { this.poly(pts); g.lineWidth = w * k + 4; g.strokeStyle = INK; g.stroke(); g.lineWidth = w * k; g.strokeStyle = c; g.stroke(); };
-    pipe([[sd * 12.2, 4, 0.1], [sd * 12.1, 4, 2.2], [sd * (C.boardX + 0.1), 4, 3.45 + wob]], 0.2, '#2c3438');
-    pipe([[sd * 12.0, 4, 0.25], [sd * 12.4, 4, 0.25]], 0.55, '#e8452c');
+    for (const z of [2.75, 3.95]) pipe([[sd * HALL.x, 4, z], [sd * (C.boardX + 0.1), 4, 3.45 + wob]], 0.13, '#4a5254'); // seinäteline
     // levy
     const q = [[X, 3.0, 2.92 + wob], [X, 5.0, 2.92 + wob], [X, 5.0, 4.15 + wob], [X, 3.0, 4.15 + wob]].map(([x, y, z]) => [x + (y - 4) * -sd * 0.16, y, z]);
     this.poly(q); g.closePath(); g.fillStyle = 'rgba(214,238,245,.62)'; g.fill(); g.lineWidth = k * 0.1; g.strokeStyle = INK; g.stroke(); g.lineWidth = k * 0.06; g.strokeStyle = '#fff'; g.stroke();
@@ -383,23 +411,62 @@ export class Renderer {
   }
 }
 
-function makeCrowd() {
-  let sd = 5; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, out = [];
-  const shirts = ['#b8402f', '#3d6f78', '#d79a3a', '#e5d5b4', '#4b4a55', '#7d3040', '#2e5561', '#c8683c'], skins = ['#d79a74', '#b87a52', '#8a5638', '#e6b48f', '#643e28'], hairs = ['#2a1a12', '#5b3820', '#b98a45', '#15100e', '#8b8378'];
-  for (let v = 0; v < 6; v++) {
-    const c = document.createElement('canvas'); c.width = 960; c.height = 128; const g = c.getContext('2d'); g.lineCap = 'round';
-    for (let i = 0; i < 20; i++) {
-      const x = i * 48 + 24 + (R() - 0.5) * 10, y = 50 + R() * 14, sk = skins[R() * 5 | 0], sh = shirts[R() * 8 | 0], up = v > 2 && R() < 0.75;
-      if (up) { g.strokeStyle = sk; g.lineWidth = 9; g.beginPath(); g.moveTo(x - 17, y + 40); g.lineTo(x - 21 - R() * 5, y - 22); g.moveTo(x + 17, y + 40); g.lineTo(x + 21 + R() * 5, y - 22 - R() * 10); g.stroke(); }
-      g.fillStyle = sh; g.beginPath(); g.roundRect(x - 22, y + 22, 44, 90, 16); g.fill();
-      g.fillStyle = sk; g.beginPath(); g.ellipse(x, y + 5, 14, 17, 0, 0, TAU); g.fill();
-      g.fillStyle = hairs[R() * 5 | 0]; g.beginPath(); g.ellipse(x, y - 4, 15, 12, 0, Math.PI, TAU); g.fill();
-      if (up) { g.fillStyle = '#3a1210'; g.beginPath(); g.ellipse(x, y + 13, 4, 4, 0, 0, TAU); g.fill(); }
-      g.fillStyle = '#20120c'; g.fillRect(x - 6, y + 3, 3, 3); g.fillRect(x + 4, y + 3, 3, 3);
-    }
-    g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(12,32,38,.42)'; g.fillRect(0, 0, 960, 128); out.push(c);
+// Takaseinä vasemmalta oikealle: avoin ovi eteiseen, puolapuut, sähkökaappi, kaksi ovea, verhot ja niiden välissä peilit
+function makeWall(px) {
+  const c = document.createElement('canvas'), w = 2 * HALL.x, h = HALL.h; c.width = Math.round(w * px); c.height = Math.round(h * px);
+  const g = c.getContext('2d'); g.setTransform(px, 0, 0, px, HALL.x * px, h * px); g.lineJoin = g.lineCap = 'round';
+  const R = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(x0, -z1, x1 - x0, z1 - z0); };
+  const box = (x0, z0, x1, z1, col, lw = 0.05) => { R(x0, z0, x1, z1, col); g.lineWidth = lw; g.strokeStyle = INK; g.strokeRect(x0, -z1, x1 - x0, z1 - z0); };
+  const L = (pts, col, lw) => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x, -z) : g.moveTo(x, -z))); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
+  // maalattu tiiliseinä, alaosa tummempi
+  R(-HALL.x, 0, HALL.x, h, '#cfc8b0'); R(-HALL.x, 0, HALL.x, 1.5, '#93aeaa'); R(-HALL.x, 1.5, HALL.x, 1.56, '#6d8784');
+  g.lineWidth = 0.018; g.strokeStyle = 'rgba(70,58,36,.15)'; g.beginPath();
+  for (let r = 0; r * 0.25 < h; r++) { const z = r * 0.25; g.moveTo(-HALL.x, -z); g.lineTo(HALL.x, -z); for (let x = -HALL.x + (r % 2) * 0.3; x < HALL.x; x += 0.6) { g.moveTo(x, -z); g.lineTo(x, -z - 0.25); } } g.stroke();
+  R(-HALL.x, 0, HALL.x, 0.12, '#6b4b38');
+  // yläikkunat ja kattopalkit näkyvät, kun kamera nousee pallon mukana
+  for (let i = 0; i < 6; i++) { const x = -11.2 + i * 3.9; box(x, 4.7, x + 2.9, 5.9, '#a9cbd6', 0.08); R(x + 0.04, 4.74, x + 2.86, 5.1, '#c3dde3'); L([[x + 1.45, 4.7], [x + 1.45, 5.9]], INK, 0.05); }
+  R(-HALL.x, 6.6, HALL.x, h, '#8a7357'); for (let i = 0; i < 9; i++) R(-12.2 + i * 3, 6.45, -11.8 + i * 3, h, '#5f4c38');
+  const frame = (x0, x1) => box(x0 - 0.09, 0, x1 + 0.09, 2.2, '#e4dcc4', 0.045);
+  // 1. avoin ovi eteiseen
+  { const a = -12.0, b = -10.85; frame(a, b); R(a, 0, b, 2.1, '#f0d99c'); R(a, 0, b, 0.42, '#8f8776'); R(a, 0.42, b, 0.48, '#6b4b38');
+    R(a + 0.1, 1.55, b, 1.64, '#8a5a34'); // naulakko ja takit
+    [['#b8402f', 0.42], ['#2e5561', 0.68], ['#d79a3a', 0.93]].forEach(([col, d]) => { g.fillStyle = col; g.beginPath(); g.moveTo(a + d - 0.04, -1.56); g.lineTo(a + d - 0.13, -1.38); g.lineTo(a + d - 0.14, -0.86); g.lineTo(a + d + 0.12, -0.86); g.lineTo(a + d + 0.11, -1.38); g.lineTo(a + d + 0.04, -1.56); g.closePath(); g.fill(); g.lineWidth = 0.025; g.strokeStyle = INK; g.stroke(); });
+    R(a + 0.32, 0.5, b, 0.57, '#a86f3e'); for (const d of [0.45, 0.62, 0.86, 1.02]) R(a + d, 0.24, a + d + 0.12, 0.31, INK); // penkki ja kengät
+    const gr = g.createLinearGradient(0, -0.4, 0, 0); gr.addColorStop(0, 'rgba(255,230,160,0)'); gr.addColorStop(1, 'rgba(255,230,160,.6)'); g.fillStyle = gr; g.fillRect(a, -0.4, b - a, 0.4);
+    g.beginPath(); g.moveTo(a, 0); g.lineTo(a, -2.1); g.lineTo(a + 0.3, -1.98); g.lineTo(a + 0.3, -0.13); g.closePath(); g.fillStyle = '#a9713f'; g.fill(); g.lineWidth = 0.04; g.strokeStyle = INK; g.stroke(); // ovilevy auki eteiseen päin
+    g.fillStyle = '#e8e2d0'; g.beginPath(); g.arc(a + 0.24, -1.02, 0.035, 0, TAU); g.fill(); g.lineWidth = 0.05; g.strokeRect(a, -2.1, b - a, 2.1);
+    box(a + 0.32, 2.38, a + 0.84, 2.62, '#1f8a4c', 0.035); L([[a + 0.44, 2.5], [a + 0.7, 2.5]], '#fff', 0.045); L([[a + 0.62, 2.57], [a + 0.7, 2.5], [a + 0.62, 2.43]], '#fff', 0.045); }
+  // 2. viisi puolapuuta
+  for (let i = 0; i < 5; i++) {
+    const a = -10.35 + i * 0.96, b = a + 0.96; R(a, 0.05, b, 2.6, 'rgba(60,40,20,.16)');
+    for (let j = 0; j < 14; j++) { const z = 0.2 + j * 0.172 + (j === 13 ? 0.06 : 0); L([[a, z], [b, z]], '#5d3818', 0.085); L([[a, z + 0.008], [b, z + 0.008]], '#e0a45c', 0.05); }
   }
-  return out;
+  for (let i = 0; i < 6; i++) { const a = -10.35 + i * 0.96; box(a - 0.055, 0, a + 0.055, 2.66, '#c98842', 0.032); }
+  // 3. sähkökaappi noin metrin korkeudella
+  { const a = -5.05, b = -4.25; L([[a + 0.4, 1.95], [a + 0.4, 6.5]], '#8b8f8c', 0.07); box(a, 1.0, b, 1.95, '#a7adab', 0.05); g.lineWidth = 0.022; g.strokeStyle = '#5f6665'; g.strokeRect(a + 0.07, -1.88, b - a - 0.14, 0.81); R(b - 0.17, 1.38, b - 0.12, 1.56, INK);
+    g.beginPath(); g.moveTo(a + 0.36, -1.76); g.lineTo(a + 0.55, -1.42); g.lineTo(a + 0.17, -1.42); g.closePath(); g.fillStyle = '#ffd21f'; g.fill(); g.lineWidth = 0.03; g.strokeStyle = INK; g.stroke(); L([[a + 0.385, 1.66], [a + 0.33, 1.56], [a + 0.395, 1.56], [a + 0.345, 1.46]], INK, 0.026);
+    for (let i = 0; i < 3; i++) L([[a + 0.18, 1.15 + i * 0.06], [a + 0.54, 1.15 + i * 0.06]], '#5f6665', 0.02); }
+  // 4. kaksi ovea ja kello
+  for (const a of [-3.7, -2.25]) { const b = a + 1.02; frame(a, b); box(a, 0, b, 2.1, '#a9713f', 0.045); g.lineWidth = 0.022; g.strokeStyle = 'rgba(70,36,12,.45)'; for (const d of [0.26, 0.51, 0.76]) { g.beginPath(); g.moveTo(a + d, 0); g.lineTo(a + d, -2.1); g.stroke(); } R(a + 0.03, 0.03, b - 0.03, 0.26, '#8e959a'); box(b - 0.2, 0.93, b - 0.1, 1.15, '#d9d9d2', 0.02); L([[b - 0.15, 1.05], [b - 0.31, 1.05]], '#6d7274', 0.045); }
+  g.fillStyle = '#fbf7ea'; g.beginPath(); g.arc(-2.47, -2.72, 0.26, 0, TAU); g.fill(); g.lineWidth = 0.055; g.strokeStyle = INK; g.stroke(); L([[-2.47, 2.72], [-2.36, 2.8]], INK, 0.04); L([[-2.47, 2.72], [-2.5, 2.9]], INK, 0.03);
+  // 5. peilit: aukko kuvaan, päälle kiilto ja saumat
+  for (const [a, b] of MIRROR) {
+    g.clearRect(a - 0.4, -HALL.mirTop, b - a + 0.8, HALL.mirTop - HALL.mirBot); g.save(); g.beginPath(); g.rect(a - 0.4, -HALL.mirTop, b - a + 0.8, HALL.mirTop - HALL.mirBot); g.clip();
+    g.fillStyle = 'rgba(255,255,255,.2)'; for (const [d, q] of [[0.5, 0.4], [1.1, 0.12], [2.9, 0.5]]) { g.beginPath(); g.moveTo(a + d, 0); g.lineTo(a + d + q, 0); g.lineTo(a + d + q + 0.9, -HALL.mirTop); g.lineTo(a + d + 0.9, -HALL.mirTop); g.fill(); } g.restore();
+    for (let x = a - 0.1; x < b + 0.3; x += 1.45) L([[x, HALL.mirBot], [x, HALL.mirTop]], 'rgba(40,56,60,.55)', 0.025);
+    g.lineWidth = 0.05; g.strokeStyle = '#4b5658'; g.strokeRect(a - 0.4, -HALL.mirTop, b - a + 0.8, HALL.mirTop - HALL.mirBot);
+  }
+  // 6. verhot kiskossa, vedetty osittain auki
+  const drape = (a, b, seed) => {
+    const n = Math.round((b - a) / 0.2), top = HALL.rail, d = (b - a) / n; g.beginPath(); g.moveTo(a, -top); g.lineTo(b, -top); g.quadraticCurveTo(b - 0.12, -1.3, b + 0.05, -0.06);
+    for (let i = n; i > 0; i--) g.quadraticCurveTo(a + (i - 0.5) * d, 0.01 - 0.06 * ((i + seed) % 2), a + (i - 1) * d - 0.04, -0.06); g.quadraticCurveTo(a + 0.12, -1.3, a, -top); g.closePath();
+    g.fillStyle = '#7c3b46'; g.fill(); g.save(); g.clip();
+    for (let i = 0; i < n; i++) { const x = a + i * d, gr = g.createLinearGradient(x, 0, x + d, 0); gr.addColorStop(0, 'rgba(38,10,18,.55)'); gr.addColorStop(0.45, 'rgba(255,170,170,.2)'); gr.addColorStop(1, 'rgba(38,10,18,.2)'); g.fillStyle = gr; g.fillRect(x, -top, d, top); }
+    g.restore(); g.lineWidth = 0.05; g.strokeStyle = INK; g.stroke();
+  };
+  drape(-0.55, MIRROR[0][0] + 0.1, 0); drape(MIRROR[0][1] - 0.1, MIRROR[1][0] + 0.1, 1); drape(MIRROR[1][1] - 0.1, 12.05, 0);
+  L([[-0.75, HALL.rail + 0.03], [12.2, HALL.rail + 0.03]], INK, 0.12); L([[-0.75, HALL.rail + 0.035], [12.2, HALL.rail + 0.035]], '#b9bdb8', 0.065);
+  return { c, px };
 }
 function makeBall() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64); const r = 56;

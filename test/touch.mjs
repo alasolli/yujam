@@ -15,7 +15,7 @@ async function drive(w, h, name, map) {
   for (let i = 1; i <= 5; i++) await touch(c, 'touchMove', [at(B.h.x + i * 14, B.h.y)]);
   await pg.waitForTimeout(500);
   const mv = await pg.evaluate(() => ({ x: dbg.S.p[0].x, boost: dbg.S.p[0].boost, st: dbg.S.p[0].state })); 
-  await pg.waitForFunction(() => dbg.S.p[0].x > 6.2, null, { timeout: 4000 }).catch(() => {});
+  await pg.waitForFunction(() => dbg.S.p[0].x > 6.2, null, { timeout: 6000 }).catch(() => {});
   await touch(c, 'touchStart', [at(B.h.x + 70, B.h.y), at(B.b.shoot.x, B.b.shoot.y)]);
   await pg.waitForTimeout(120); const st = await pg.evaluate(() => dbg.S.p[0].state); await pg.waitForTimeout(250); await pg.screenshot({ path: `${out}/${name}-dunk.png` });
   await touch(c, 'touchEnd', []); await pg.waitForTimeout(1500); console.log(name, 'liike', mv, 'turbo+heitto →', st, 'tulos', await pg.evaluate(() => dbg.S.score.join('-')));

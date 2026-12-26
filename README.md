@@ -10,4 +10,4 @@
 - `js/render.js` kenttä, kamera, tehosteet · `js/audio.js` äänet · `js/input.js` ohjaus · `js/main.js` valikot ja pelin kulku
 - `test/balance.mjs` tekoäly vastaan tekoäly, `test/fuzz.mjs` jumien etsintä, `test/touch.mjs` ja `test/shots.mjs` selaimessa (palvelin portissa 8099)
 
-Julkaisu: GitHub Pages haarasta `peli`, kansio `/ (root)`. `manifest.webmanifest`, `sw.js` ja `icons/` tekevät pelistä kotinäytölle lisättävän.
+Julkaisu: GitHub Pages haarasta `main`, kansio `/ (root)`. `manifest.webmanifest`, `sw.js` ja `icons/` tekevät pelistä kotinäytölle lisättävän.

@@ -1,4 +1,4 @@
-import { TUNE, DEFAULTS, KNOBS } from './tuning.js';
+import { TUNE, DEFAULTS, KNOBS, PACES } from './tuning.js';
 import { newGame, step, DT } from './sim.js';
 import { think } from './ai.js';
 import { PLAYERS, OUTFITS, playerById } from './characters.js';
@@ -9,8 +9,11 @@ import * as au from './audio.js';
 
 const $ = (id) => document.getElementById(id), stage = $('stage');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('yujam.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('yujam.' + k, JSON.stringify(v)); } catch {} } };
-Object.assign(TUNE, store.get('tune', {}));
-const opt = { four: ['jyka', 'vipe', 'pitka-pena', 'lasse'], outfit: 'green', level: 1, lefty: false, sound: true, ...store.get('opt', {}) };
+const tuned = store.get('tune', {});
+if (store.get('opt', {}).pace === undefined && tuned.gameSpeed) { delete tuned.gameSpeed; store.set('tune', tuned); } // temponappi korvaa vanhan nopeussäädön
+Object.assign(TUNE, tuned);
+const saved = store.get('opt', {});
+const opt = { four: ['jyka', 'vipe', 'pitka-pena', 'lasse'], outfit: 'green', level: 1, pace: 0, lefty: false, sound: true, ...saved };
 const saveOpt = () => store.set('opt', opt);
 
 /* ---------- ruutu: pystyasennossa peli käännetään, jotta se on aina vaakana ---------- */
@@ -75,7 +78,7 @@ function results() {
 export function frame(now) {
   const raw = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
   if (mode !== 'pause' && S) {
-    let dt = raw * TUNE.gameSpeed;
+    let dt = raw * TUNE.gameSpeed * PACES[opt.pace][1];
     if (stop > 0) { stop -= raw; dt *= 0.04; } else if (slow > 0) { slow -= raw; dt *= 0.4; }
     acc += dt;
     while (acc >= DT) {
@@ -115,12 +118,15 @@ function mark(show = opt.four[slot]) {
   figs.forEach((f) => { const at = opt.four.indexOf(f.p.id); f.on = at >= 0; f.o = at < 0 ? mine : at < 2 ? mine : theirs; f.b.setAttribute('aria-pressed', f.on); f.b.dataset.side = at < 0 ? '' : at < 2 ? 'me' : 'foe'; });
   slots.forEach((f, i) => { f.p = playerById(opt.four[i]); f.o = i < 2 ? mine : theirs; f.b.children[1].textContent = f.p.name; f.b.setAttribute('aria-pressed', i === slot); f.b.style.background = f.o.ui; f.b.style.color = f.o.uiInk; });
   for (const b of $('level').children) b.setAttribute('aria-pressed', +b.dataset.v === opt.level);
+  paceLabel();
   const c = playerById(show); $('stats').innerHTML = `<b>${c.name}</b>` + [['spd', 'Nopeus'], ['sht', 'Heitto'], ['dnk', 'Donkki'], ['blk', 'Torjunta'], ['pwr', 'Voima']].map(([k, n]) => `<label>${n}<i style="--v:${c.st[k] * 10}%"></i></label>`).join('');
 }
 function drawCards(dt) {
   for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); g.translate(f.x, f.y); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on ? 'happy' : 'calm' }); }
 }
 const newFoes = () => { opt.four = [...opt.four.slice(0, 2), ...shuffled().filter((id) => !opt.four.slice(0, 2).includes(id)).slice(0, 2)]; saveOpt(); };
+const paceBtns = document.querySelectorAll('.pace'), paceLabel = () => { for (const b of paceBtns) b.textContent = 'Tempo: ' + PACES[opt.pace][0]; };
+for (const b of paceBtns) b.onclick = () => { opt.pace = (opt.pace + 1) % PACES.length; saveOpt(); au.unlock(); au.play('ui'); paceLabel(); };
 $('play').onclick = start;
 $('dice').onclick = () => { newFoes(); au.unlock(); au.play('ui'); mark(); };
 $('swap').onclick = () => { opt.outfit = opt.outfit === 'green' ? 'white' : 'green'; saveOpt(); au.unlock(); au.play('ui'); mark(); };

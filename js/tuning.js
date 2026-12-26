@@ -2,7 +2,7 @@
 export const DEFAULTS = {
   gameSpeed: 1,        // koko pelin nopeus
   runSpeed: 5.3,       // juoksunopeus
-  turboSpeed: 8.0,     // turbonopeus
+  turboSpeed: 7.4,     // turbonopeus
   accel: 46,           // kuinka terävästi pelaaja vastaa ohjaimeen
   turboDrain: 0.30,    // turbon kulutus sekunnissa
   turboRegen: 0.20,
@@ -20,6 +20,8 @@ export const DEFAULTS = {
   quarterLen: 60,
   shotClock: 20,
 };
+// Valikon temponappi: kerroin koko pelin nopeudelle
+export const PACES = [['Rento', 0.78], ['Normaali', 0.88], ['Nopea', 1]];
 export const TUNE = { ...DEFAULTS };
 
 // Pelin sisällä muutettavat säädöt: [avain, nimi, minimi, maksimi, askel]

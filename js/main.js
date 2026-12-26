@@ -73,7 +73,7 @@ function onEvents() {
     if (e.type === 'over') endT = 1.8;
   }
 }
-R.onRant = () => mode === 'play' && au.play('rant');
+R.onRant = (snd) => mode === 'play' && au.play(snd);
 R.onDribble = () => mode === 'play' && au.play('dribble');
 
 function results() {
@@ -105,7 +105,7 @@ export function frame(now) {
     if (mode === 'play') {
       const me = S.p[S.ctrl], has = S.ball.owner === me.i, mine = S.ball.owner >= 0 && S.p[S.ball.owner].team === 0;
       const ready = has ? 0 : thumbReady(S, me); // peukalo syttyy nappiin
-      input.draw(R.g, has ? { shoot: me.moves?.shot === 'floater' ? 'FLOATERI' : tentReady(S, me) ? 'LONKERO' : 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? (me.moves.post === 'shoulder' ? 'OLKA' : 'PIVOT') : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
+      input.draw(R.g, has ? { shoot: me.moves?.shot === 'floater' ? 'FLOATERI' : tentReady(S, me) ? 'LONKERO' : 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? (me.moves.post === 'fake' ? 'KIKKA' : me.moves.post === 'shoulder' ? 'OLKA' : 'PIVOT') : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
       if (hintT > 0 && !R.cam.cine) { hintT -= raw; hint(12 - hintT); }
     }
   }
@@ -201,7 +201,7 @@ function demoFrame(raw) {
   if (playing && rest > 0) { if ((rest -= raw) <= 0) demoNext(); } // pieni hengähdys ennen uusintaa
   else if (playing) {
     dt = thumbDt(raw * TUNE.gameSpeed * PACES[opt.pace][1] * dm.speed, raw, D.S);
-    const more = D.play(dt, (f) => { if (dm.speed < 0.5) return; if (f.drib) au.play('dribble'); if (f.rant) au.play('rant'); for (const e of f.s.ev) au.play(e.type === 'score' && e.kind === 'dunk' ? 'dunk' : e.type, e); });
+    const more = D.play(dt, (f) => { if (dm.speed < 0.5) return; if (f.drib) au.play('dribble'); if (f.rant) au.play(f.rant); for (const e of f.s.ev) au.play(e.type === 'score' && e.kind === 'dunk' ? 'dunk' : e.type, e); });
     if (!more) rest = 0.6; else if (dm.game && D.S.phase === 'over' && D.S.phaseT === 0 && D.pos >= D.length - 1 && (endT -= raw) <= 0) { endT = 1.8; demoGame(D.match[0]); }
   }
   const L = $('dlist').offsetLeft + $('dlist').offsetWidth, cx = (L + W) / 2; D.draw(dt, raw, cx); R.shouts(playing ? raw : 0, dm.near ? cx : W / 2, dm.near ? 0.24 : 0.3, dm.near ? 0.55 : 0.8);

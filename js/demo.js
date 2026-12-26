@@ -1,7 +1,7 @@
 // Demo-moodi: hahmon liikkeet yksi kerrallaan ja kahden tekoälyjoukkueen ottelu katseltavaksi.
 // Liike on oikea pelitilanne valmiiksi kirjoitetulla ohjauksella, joten se näyttää samalta kuin pelissä.
 // Jokainen askel jää muistiin, ja siksi kuvaa voi hidastaa, pysäyttää ja kelata kumpaankin suuntaan.
-import { newGame, step, give, DT, C, clamp, hyp, hoopX, sideOf, distHoop, dunkRange, apexT, SHOULDER, PIVOT } from './sim.js';
+import { newGame, step, give, DT, C, clamp, hyp, hoopX, sideOf, distHoop, dunkRange, apexT, SHOULDER, FAKE, PIVOT } from './sim.js';
 import { think } from './ai.js';
 import { PLAYERS, playerById } from './characters.js';
 import { pose } from './rig.js';
@@ -14,18 +14,18 @@ const release = (s, p) => (p.state === 'shot' ? p.t < apexT(p) : true); // pää
 const dir = (p, x, y) => { const dx = x - p.x, dy = y - p.y, d = hyp(dx, dy); return d < 0.1 ? { x: 0, y: 0 } : { x: dx / d, y: dy / d }; };
 const toHoop = (s, p) => dir(p, hoopX(s, p.team), C.hoopY);
 
-const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykkyheitto', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto' };
-const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta sisään', bag: 'Pussitus', power: 'Voimalla korin alta', 2: 'Kaksin käsin korille' };
-const POST = { pivot: 'Pivot ja tömistys', spin: 'Pivot, kolme käännöstä', shoulder: 'Olkapäällä tilaa' };
-const POST_END = { pivot: PIVOT.end, shoulder: SHOULDER.end };
-const GUARD = { innocent: 'Viaton puolustus', tentacle: 'Lonkeropuolustus', wide: 'Leveä puolustus' };
+const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Työntö leuan alta' };
+const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta sisään', bag: 'Pussitus', push: 'Työntö korin alta', power: 'Voimalla korin alta', 2: 'Kaksin käsin korille' };
+const POST = { pivot: 'Pivot ja tömistys', spin: 'Pivot, kolme käännöstä', shoulder: 'Olkapäällä tilaa', fake: 'Olkapääkikka' };
+const POST_END = { pivot: PIVOT.end, shoulder: SHOULDER.end, fake: FAKE.end };
+const GUARD = { innocent: 'Viaton puolustus', tentacle: 'Lonkeropuolustus', wide: 'Leveä puolustus', wall: 'Muuripuolustus' };
 const DUNKS = { twohand: 'kaksin käsin', tomahawk: 'yhdellä kädellä', windmill: 'tuulimylly', spin: 'pyörähdys', heli: 'helikopteri' };
 
 // Liike: at/mate/foe/foe2 = aloituspaikat, ball = kenellä pallo on (0 = katseltava hahmo, 1 = kaveri, 2 = vastustaja, -1 = irti),
 // in(s, p, t, v) = hahmon ohjaus, inFoe/inMate = muiden, want = tapahtuma, jonka pitää toteutua, tail = kuinka kauan sen jälkeen katsotaan,
 // len = enimmäiskesto, own = hahmon oma tavaramerkki, vs = haluttu vastustaja. v on kokeilun numero: sillä haetaan sopiva ajoitus.
 export function clipsFor(c) {
-  const m = c.moves || {}, P = { st: c.st, moves: m }, fl = m.shot === 'floater', noDunk = fl || m.finish === 'scoop' || m.finish === 'bag', out = [];
+  const m = c.moves || {}, P = { st: c.st, moves: m }, fl = m.shot === 'floater', noDunk = fl || ['scoop', 'bag', 'push'].includes(m.finish), out = [];
   const add = (id, name, own, o) => out.push({ id, name, own: !!own, len: 6, tail: 1.3, ball: 0, ...o });
   const shoot = (s, p, t, at) => ({ shoot: t > at && release(s, p) });
   add('shot', SHOTS[m.shot] || 'Hyppyheitto', m.shot, fl
@@ -44,14 +44,18 @@ export function clipsFor(c) {
     const a = Math.max(1.4, dunkRange(P) * 0.85);
     add('alley', 'Alley-oop', false, { at: [9.6 - a, 5], mate: [9.6 - a - 3.4, 6.6], ball: 1, inMate: (s, p, t) => ({ pass: t > 0.8, turbo: t > 0.8 }), want: ev('score', (e) => e.i === 0 && e.alley) });
   }
-  if (m.post) add('post', POST[m.post], true, { at: [7.2, 3.8], foe: [m.post === 'shoulder' ? 8.2 : 7.9, 4.3], in: (s, p, t) => m.post === 'spin' ? { special: (t > 0.7 && t < 0.8) || (p.state === 'turn' && p.turns < 2), shoot: p.state === 'turn' ? p.turns > 2 : p.state === 'shot' && release(s, p) } : ({ special: t > 0.7 && t < 0.8, shoot: (p.state !== 'move' && p.state !== 'shot' && t > 0.7 + POST_END[m.post] - 0.15) || p.state === 'shot' && release(s, p) }), want: scored() });
+  if (m.post) add('post', POST[m.post], true, { at: [7.2, 3.8], foe: [m.post === 'shoulder' ? 8.2 : 7.9, 4.3], in: (s, p, t) => m.post === 'spin' ? { special: (t > 0.7 && t < 0.8) || (p.state === 'turn' && p.turns < 2), shoot: p.state === 'turn' ? p.turns > 2 : p.state === 'shot' && release(s, p) } : ({ special: t > 0.7 && t < 0.8, shoot: (p.state !== 'move' && p.state !== 'shot' && t > 0.7 + POST_END[m.post] - 0.15) || p.state === 'shot' && release(s, p) }), saw: m.post === 'fake' ? ev('fooled') : null, want: scored() });
+  if (m.post === 'fake') add('fakefar', 'Olkapääkikka kauempaa', true, { at: [4.6, 3.2], foe: [5.7, 3.6], in: (s, p, t) => ({ special: t > 0.7 && t < 0.8, shoot: (p.state === 'fake' && p.t > 0.6) || (p.state === 'shot' && release(s, p)) }), saw: ev('fooled'), want: scored() });
   if (m.drive === 'tank') add('tank', 'Etenee kuin tankki', true, { at: [-3, 4], foe: [2.6, 4.1], in: (s, p, t) => (t > 0.4 && p.x < 6 ? { x: 1, turbo: true } : {}), want: ev('bump', (e) => e.i === 0) });
   if (m.trick === 'thumb') add('thumb', 'Peukalokikka', true, { at: [-8.2, 4], foe: [-7, 4], ball: 2, in: (s, p, t) => ({ pass: t > 0.6 && t < 0.7 }), want: ev('thumb'), tail: 1.4 });
   if (m.kin) add('kin', 'Veljessyöttö', true, { at: [5, 2.2], mate: [1.6, 5.6], ball: 1, kin: m.kin, inMate: (s, p, t) => ({ pass: t > 0.7 }), in: (s, p, t) => shoot(s, p, t, 1.7), saw: ev('kin'), want: scored() });
-  if (m.rant) add('rant', 'Ohi ja huuto', true, { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: ev('miss', (e) => e.i === 0), tail: 2.3 });
+  if (m.drive === 'bull') add('bull', 'Ei pysähdy puolustajaan', true, { at: [-1, 4], foe: [2.4, 4.15], in: (s, p, t) => (t > 0.4 && p.x < 7 ? { x: 1, turbo: t > 1 } : {}), want: ev('plow', (e) => e.i === 0) });
+  if (m.guard === 'wall') add('wall', 'Kuljettaja törmää muuriin', true, { at: [-6, 4], foe: [-2.6, 4.05], ball: 2, in: (s, p, t) => ({ y: t > 0.5 ? clamp((s.p[2].y - p.y) * 5, -1, 1) : 0 }), inFoe: (s, p, t) => (t > 0.5 ? { x: -1 } : {}), want: ev('wall', (e) => e.i === 0) });
+  if (m.rant === 'fi') add('swear', 'Riisto ja kiroilu', true, { at: [-0.5, 4], foe: [0.6, 4.1], inFoe: (s, p, t) => (s.ball.owner === 2 ? { x: 1, y: 0.3 } : { pass: t > 0.7 && t < 0.8 }), want: (e, s) => e.type === 'steal' && e.from === 0 && s.ball.owner === 2, tail: 2.6 });
+  else if (m.rant) add('rant', 'Ohi ja huuto', true, { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: ev('miss', (e) => e.i === 0), tail: 2.3 });
   add('guard', GUARD[m.guard] || 'Puolustusasento', m.guard, { at: [-5.6, 4], foe: [-3.9, 4], ball: 2, len: 4.2,
     in: (s, p, t) => (t < 1.4 ? {} : dir(p, s.p[2].x - 1.6, s.p[2].y)), inFoe: (s, p, t) => (t < 1.4 ? {} : { y: Math.sin((t - 1.4) * 2.4) * 0.9, x: 0 }) });
-  add('run', 'Seisominen ja juoksu', ['steady', 'stiff'].includes(m.gait), { at: [-5, 4], mate: [0, 7.4], ball: 1, len: 4.2, in: (s, p, t) => (t > 0.9 && p.x < 8 ? { x: 1, turbo: t > 1.8 } : {}) });
+  add('run', 'Seisominen ja juoksu', ['steady', 'stiff', 'low', 'block'].includes(m.gait), { at: [-5, 4], mate: [0, 7.4], ball: 1, len: 4.2, in: (s, p, t) => (t > 0.9 && p.x < 8 ? { x: 1, turbo: t > 1.8 } : {}) });
   add('drib', 'Kuljetus', false, { at: [-5, 4], len: 4.2, in: (s, p, t) => (t > 0.9 && p.x < 7 ? { x: 1, turbo: t > 1.8 } : {}) });
   add('spin', 'Pyörähdys ohi', false, { at: [-1.5, 4], foe: [2.4, 4.2], len: 2.4, in: (s, p, t) => ({ x: t > 0.4 && t < 1.9 ? 1 : 0, special: p.x > 1.2 }), want: ev('spin'), tail: 1 });
   add('pass', 'Syöttö', false, { at: [0.5, 3.4], mate: [4.6, 5.6], in: (s, p, t) => ({ pass: t > 0.8 }), want: ev('catch'), tail: 0.8 });
@@ -84,7 +88,7 @@ export function find(c, clip) {
     const { s, pl } = build(c, clip, v); let n = 0, end = clip.want ? Infinity : clip.len, saw = !clip.saw;
     while (s.t < Math.min(end, clip.len + (end < Infinity ? clip.tail : 0))) {
       step(s, inputs(clip, s, v)); n++;
-      for (const e of s.ev) { if (clip.saw?.(e)) saw = true; if (end === Infinity && saw && clip.want(e)) end = s.t + clip.tail; }
+      for (const e of s.ev) { if (clip.saw?.(e)) saw = true; if (end === Infinity && saw && clip.want(e, s)) end = s.t + clip.tail; }
     }
     last = { ...build(c, clip, v), pl, n, v, ok: end < Infinity };
     if (last.ok) return last;
@@ -118,7 +122,7 @@ export class Demo {
   record() { // askeleen tila, asennot, puhekupla ja kamera talteen
     const { R, s } = this, f = { drib: 0, rant: 0 }, on = R.onDribble; R.an = this.an; R.say = this.say; R.onDribble = () => { f.drib = 1; };
     for (const e of s.ev) R.mood(e, s);
-    if (R.say) { const t = R.say.t; R.say.t += DT; if (t < 0.001 && R.say.t >= 0.001) f.rant = 1; if (R.say.t > R.say.dur) R.say = null; }
+    if (R.say) { const t = R.say.t; R.say.t += DT; if (t < 0.001 && R.say.t >= 0.001) f.rant = R.say.snd; if (R.say.t > R.say.dur) R.say = null; }
     for (const p of s.p) R.animate(s, p, DT);
     R.onDribble = on; this.say = R.say;
     const b = s.ball, o = b.owner >= 0 ? s.p[b.owner] : null, air = o?.state === 'dunk';

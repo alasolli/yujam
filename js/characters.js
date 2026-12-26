@@ -9,7 +9,7 @@ export const LOOK = {
   eye: 1, eyeGap: 1, eyeY: 0, eyeCol: '#3a2a1c', lid: 0.15, brow: 1, browTilt: 0, browCol: null,
   nose: 1, noseW: 1, noseY: 0, mouth: 1, lips: 0.4, teeth: 1, ears: 1, smile: 0, smirk: 0, eyeLine: 1, fine: 0, lines: 0, // smile = perusilme on hymy, lines = rypyt
   hair: 'short', hairCol: '#3b2417', hairVol: 1, fringe: 0, tuft: 0, burns: 0.2, recede: 0, beard: 'none', beardCol: null, beardA: 0.32,
-  glasses: 'none', gray: 0, shaved: 0, beardL: 0.5, headband: null, sleeve: null, noodle: 0, furrow: 0, wrist: null, wristFar: 1, knee: null, socks: '#ffffff', shoes: '#ffffff', shoes2: null, hiTop: 0, freckles: 0, rosy: 0,
+  glasses: 'none', gray: 0, shaved: 0, beardL: 0.5, beardW: 1, tacheCol: null, frameCol: '#1d1c20', headband: null, sleeve: null, noodle: 0, furrow: 0, wrist: null, wristFar: 1, knee: null, socks: '#ffffff', shoes: '#ffffff', shoes2: null, hiTop: 0, freckles: 0, rosy: 0,
 };
 // fine = näköisempi piirtotapa silmille, nenälle ja suulle, smirk 1 = vino suu, 2 = lempeä hymy, 3 = totinen suora suu, 4 = yhteen puristetut huulet, suupielet alas
 // hair 'messy' = pitkähkö sekainen tukka, otsatukka pyyhkäisty sivulle (fringe = kuinka alas, hairVol = tuuheus, tuft = pystyssä sojottavat)
@@ -19,6 +19,8 @@ export const LOOK = {
 // hair 'swept' = lyhyt vaalea tukka sivulle pyyhkäistynä (tuft = töyhdöt päälaella, fringe = otsalle valuvat suortuvat), rosy = punaiset posket (0–1)
 // hair 'bald' + shaved = ajellun tukan varjo päälaen sivuilla (0–1), beard 'boxed' = tuuhea muotoiltu parta, beardL = parran pituus leuan alla (0–1)
 // hair 'side' = lyhyt ohut tukka sivulle kammattuna (fringe = kuinka alas etutukka tulee, recede = ohimon korkeus, burns = pulisonkien pituus)
+// hair 'dome' = korkea paljas otsa, lyhyt pörröinen tukka vain sivuilla ja ohuena reunana päälaella (fringe = kuinka alas tukka tulee, hairVol = tuuheus, tuft = pystyssä sojottavat)
+// hair 'back' = taakse kammattu tukka, poukamat ohimoilla (recede) · beard 'anchor' = viikset (tacheCol) ja tuuhea leukaparta (beardL, beardW) · glasses 'rect' = tummat suorakaidelasit (frameCol)
 // chinW = leveä, kulmikas leuka (0–1), cleft = leukakuoppa, hair 'wavy' = paksu tukka sivulle kammattuna (fringe = otsakiehkurat)
 export const look = (o) => ({ ...LOOK, ...o });
 // st: nopeus, heitto, donkki, riisto, torjunta, voima (1–10)
@@ -27,7 +29,7 @@ const st = (spd, sht, dnk, stl, blk, pwr) => ({ spd, sht, dnk, stl, blk, pwr });
 // Kengät ovat pelaajan omat eivätkä vaihdu asun mukana: shoes = kengän väri, shoes2 = pohja ja nauhat (null = vaalea).
 // moves = pelaajan omat tavat, kaikki vapaaehtoisia:
 //   hand 'R': ajaa aina oikealla · knee 1: korille ajossa polvi navan korkeudella · finish 2: ajon heitto ja donkki kahdella kädellä
-//   finish 'hook': korin alta matala koukku suoralla kädellä isossa kaaressa · shot 'squat': syväkyykky ennen hyppyheittoa
+//   finish 'hook': korin alta matala koukku suoralla kädellä isossa kaaressa · shot 'squat': syväkyykystä nousu varpaille, heitto varpailla seisten
 //   shot 'floater': jokainen heitto on floater vauhdista, myös kolmoset ja korin alta (ei donkkeja eikä alley-oopeja)
 //   finish 'tentacle': korin alla käsi venyy ja pujottelee pallon puolustajien käsien välistä · guard 'tentacle': kädet lainehtivat levällään
 //   cheer 'star': tuulettaa omaa koriaan kuin maailmantähti
@@ -42,6 +44,12 @@ const st = (spd, sht, dnk, stl, blk, pwr) => ({ spd, sht, dnk, stl, blk, pwr });
 //   mind 'scorer': tekoäly heittää ja ajaa paljon, syöttää harvemmin · rant 'it': huutaa italiaksi, kun oma heitto tai pallo menee hukkaan
 //   gait 'stiff': kävelee polvet suorina, kiihtyy ja kääntyy hitaasti · shot 'stiff': heitto kuin lankku, kädet jäävät tönkkönä ylös
 //   post 'shoulder': työntää olkapäällä tilaa korin alla (Pyöri-nappi) · finish 'bag': pussittaa, eli tiputtaa pallon ylhäältä sisään, ei donkkeja
+//   gait 'low': painopiste aina alhaalla ja polvet koukussa, myös heittäessä · guard 'wall': kuljettaja pysähtyy häneen kuin seinään (pyörähdys ohi toimii)
+//   drive 'bull': täyttä vauhtia pallon kanssa, puolustajat liukuvat edestä ja tönäisijä kimpoaa yleensä itse
+//   rant 'fi': kiroilee äänekkäästi (siivotusti), kun häneltä riistetään tai torjutaan · temper: kiehahtaa samalla hetkeksi: nopeampi ja lujempi, mutta heitto huononee (MAD, sim.js)
+//   mind 'shooter': tekoäly heittää tavallista useammin, kun paikka on auki
+//   gait 'block': jäykkä haara-askel, vartalo keinuu yhtenä kappaleena, kiihtyy ja kääntyy hitaasti · shot 'push' ja finish 'push': yhden käden työntö leuan alta, ei donkkeja
+//   post 'fake': ylisuuri olkapääkikka, kun puolustaja on lähellä (Pyöri-nappi); korin alla myös heittonappi tekee sen ennen heittoa
 //   reach: kuinka monta metriä käsi yltää muita korkeammalle: torjunnat ja levypallot onnistuvat melkein hyppäämättä
 // name = koko pelinimi, short = lyhenne ahtaisiin paikkoihin ottelussa (valikossa näkyy aina koko nimi). Nimet ovat aina keksittyjä muunnelmia.
 export const PLAYERS = [
@@ -54,6 +62,8 @@ export const PLAYERS = [
   { id: 'gabri-bryant', name: 'Gabri Bryant', short: 'GB', num: 0, moves: { shot: 'brow', drive: 'quick', mind: 'scorer', rant: 'it' }, st: st(10, 8, 1, 6, 2, 2), look: look({ height: 0.89, build: 0.88, muscle: 0.95, neck: 0.03, head: 1.12, faceW: 1, faceH: 1.03, jaw: 0.8, chin: 0.16, skin: '#f0bd98', hair: 'bald', hairCol: '#4a3526', shaved: 0.5, beard: 'boxed', beardCol: '#8a5230', beardL: 0.6, fine: 1, brow: 0.95, browCol: '#6a4226', browTilt: -0.12, eye: 0.74, eyeLine: 0.9, eyeGap: 0.94, eyeCol: '#6b5a3a', lid: 0.15, nose: 1.1, noseW: 1.15, noseY: 0.02, mouth: 0.86, lips: 0.45, smirk: 2, ears: 1.3, shoes: '#6a2c91', shoes2: '#ffc52e' }) },
   { id: 'shai-gilgeous-aleksanteri', name: 'Shai Gilgeous-Aleksanteri', short: 'SGA', num: 22, moves: { shot: 'behind', post: 'spin', kin: 'veljet' }, st: st(5, 7, 8, 3, 6, 7), look: look({ height: 1.12, build: 1.1, muscle: 1.25, neck: 0.04, head: 1.08, faceW: 0.96, faceH: 1.14, jaw: 0.82, chin: 0.2, chinW: 0.3, cheeks: 0.2, skin: '#f3c09c', hair: 'crop', hairCol: '#ad8148', fringe: 0.3, tuft: 0.35, beard: 'none', rosy: 0.35, fine: 1, brow: 0.9, browCol: '#a37c49', browTilt: 0.05, eye: 0.7, eyeLine: 0.85, eyeGap: 0.95, eyeCol: '#7497a3', lid: 0.15, nose: 1.15, noseW: 1.2, noseY: 0.03, mouth: 0.95, lips: 0.4, smirk: 2, ears: 1.25, shoes: '#d9552b' }) },
   { id: 'mikktor-wembanyaho', name: 'Mikktor Wembanyaho', short: 'MEMBY', num: 8, moves: { gait: 'stiff', shot: 'stiff', post: 'shoulder', finish: 'bag', reach: 0.7, hop: 0.66 }, st: st(4, 6, 4, 3, 9, 5), look: look({ height: 1.38, build: 0.86, muscle: 0.7, legs: 1.05, arms: 1.06, neck: 0.07, head: 1.02, faceW: 0.93, faceH: 1.24, jaw: 0.72, chin: 0.2, chinW: 0.25, cheeks: 0.15, skin: '#efb996', hair: 'side', hairCol: '#94704a', fringe: 0.1, recede: 0.035, burns: 0.24, beard: 'stubble', beardCol: '#8d7358', beardA: 0.17, rosy: 0.25, fine: 1, brow: 0.55, browCol: '#b98f66', browTilt: 0, eye: 0.68, eyeLine: 0.8, eyeY: 0.03, eyeGap: 1, eyeCol: '#7d938c', lid: 0.15, nose: 1.25, noseW: 1.3, noseY: 0.05, mouth: 1, lips: 0.4, smirk: 2, ears: 1.3, shoes: '#c9302c', shoes2: '#23305a' }) },
+  { id: 'nikola-vuorivic', name: 'Nikola Vuorivic', short: 'VUORI', num: 12, moves: { gait: 'low', drive: 'bull', guard: 'wall', mind: 'shooter', rant: 'fi', temper: 1 }, st: st(3, 8, 2, 3, 6, 9), look: look({ height: 1.01, build: 1.22, muscle: 1.42, gut: 0.18, neck: 0, head: 1.12, faceW: 1.03, faceH: 1.1, jaw: 0.86, chin: 0.12, chinW: 0.35, cheeks: 0.35, skin: '#eeb091', hair: 'dome', hairCol: '#80664c', beard: 'stubble', beardCol: '#8d7358', beardA: 0.12, rosy: 0.75, fine: 1, brow: 0.7, browCol: '#a3805c', browTilt: 0.1, eye: 0.68, eyeLine: 0.85, eyeY: 0.02, eyeGap: 1.02, eyeCol: '#7d93a0', lid: 0.2, nose: 1.35, noseW: 1.6, noseY: 0.03, mouth: 0.95, lips: 0.2, smirk: 3, ears: 1.05, shoes: '#17171c', shoes2: '#ffc52e' }) },
+  { id: 'tabios-harris', name: 'Tabios Harris', short: 'TABI', num: 35, moves: { gait: 'block', shot: 'push', post: 'fake', finish: 'push', reach: 0.25, hop: 0.75 }, st: st(3, 6, 3, 3, 6, 9), look: look({ height: 1.2, build: 1.22, muscle: 1.22, gut: 0.3, neck: 0.02, head: 1.08, faceW: 1.02, faceH: 1.13, jaw: 0.84, chin: 0.16, chinW: 0.3, cheeks: 0.6, skin: '#f0b797', hair: 'back', hairCol: '#8a6a48', hairVol: 1.04, recede: 0.03, beard: 'anchor', beardCol: '#6b4a34', tacheCol: '#a4714a', beardA: 0.72, beardL: 0.2, beardW: 0.82, rosy: 0.6, fine: 1, brow: 1, browCol: '#8d6a4a', browTilt: 0.12, eye: 0.68, eyeLine: 0.85, eyeGap: 1.02, eyeCol: '#6f8580', lid: 0.15, glasses: 'rect', frameCol: '#1d1c20', nose: 1.2, noseW: 1.35, noseY: 0.03, mouth: 0.9, lips: 0.4, smirk: 2, ears: 1.15, shoes: '#2b2d33', shoes2: '#e8a02c' }) },
 ];
 export const playerById = (id) => PLAYERS.find((p) => p.id === id);
 

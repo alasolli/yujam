@@ -110,7 +110,7 @@ export function frame(now) {
   if (!$('menu').hidden) drawCards(raw);
 }
 const HINTS = ['Työnnä tikku reunaan asti: turbo', 'Pidä HEITÄ pohjassa ja päästä irti hypyn huipulla', 'Turbo + HEITÄ korin lähellä: donkki'];
-function hint(t) { const g = R.g, s = input.touchUsed ? HINTS[Math.min(2, t / 4 | 0)] : ['Nuolet liikkuvat, Shift on turbo', 'J heittää: päästä irti hypyn huipulla. K syöttää, L pyörii', 'Shift + J korin lähellä: donkki'][Math.min(2, t / 4 | 0)]; g.font = `600 19px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(s).width + 30, y = H - 44 - safe.b; g.fillStyle = 'rgba(27,19,16,.86)'; g.beginPath(); g.roundRect(W / 2 - w / 2, y, w, 32, 16); g.fill(); g.fillStyle = '#fff6e2'; g.fillText(s, W / 2, y + 17); }
+function hint(t) { const g = R.g, s = input.touchUsed ? HINTS[Math.min(2, t / 4 | 0)] : ['WASD tai nuolet liikuttavat, Shift on turbo', 'J tai välilyönti heittää: päästä irti hypyn huipulla. K syöttää, L pyörii', 'Shift + J korin lähellä: donkki'][Math.min(2, t / 4 | 0)]; g.font = `600 19px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(s).width + 30, y = H - 44 - safe.b - input.keysHeight(); g.fillStyle = 'rgba(27,19,16,.86)'; g.beginPath(); g.roundRect(W / 2 - w / 2, y, w, 32, 16); g.fill(); g.fillStyle = '#fff6e2'; g.fillText(s, W / 2, y + 17); }
 
 /* ---------- valikko ---------- */
 let slot = 0; const figs = []; // liikkuvat hahmokuvat

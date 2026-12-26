@@ -13,7 +13,7 @@ export class Input {
   constructor(el, toStage) {
     this.k = {}; this.ptr = new Map(); this.touchUsed = matchMedia('(pointer:coarse)').matches; this.lefty = false; this.btn = {}; this.enabled = false;
     const map = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ShiftLeft: 'turbo', ShiftRight: 'turbo', KeyJ: 'shoot', Space: 'shoot', KeyK: 'pass', KeyL: 'special' };
-    addEventListener('keydown', (e) => { if (map[e.code] && this.enabled) { this.k[map[e.code]] = 1; e.preventDefault(); } });
+    addEventListener('keydown', (e) => { if (map[e.code] && this.enabled) { this.touchUsed = false; this.k[map[e.code]] = 1; e.preventDefault(); } });
     addEventListener('keyup', (e) => { if (map[e.code]) this.k[map[e.code]] = 0; });
     addEventListener('blur', () => this.reset());
     const pt = (e) => toStage(e.clientX, e.clientY);
@@ -43,8 +43,24 @@ export class Input {
     }
     return o;
   }
+  // Tietokoneella näppäimet näkyvät koko ajan alareunassa; tekstit vaihtuvat tilanteen mukaan kuten kosketusnapeissa
+  keysHeight() { return this.touchUsed ? 0 : 58 * Math.min(1.7, Math.max(0.6, this.W / 1100)); }
+  drawKeys(g, labels, font, turbo, thumb, time) {
+    const h = this.keysHeight(), u = h / 58, k = this.k, mv = k.l || k.r || k.u || k.d;
+    const items = [['WASD', 'LIIKU', mv, '#fff6e2', 78, 58], ['SHIFT', 'TURBO', k.turbo || turbo, '#ffb02e', 78, 66], ['J', labels.shoot, k.shoot, '#ff6a5e', 38, 92], ['K', labels.pass, k.pass, thumb === 2 ? '#ffe14a' : '#6db1ff', 38, 92], ['L', labels.special, k.special, '#ffc93c', 38, 78]]; // näppäin, teksti, pohjassa, väri, leveydet
+    const gap = 26, tot = items.reduce((s, q) => s + q[4] + q[5] + 8, gap * (items.length - 1)) + 36;
+    g.save(); g.translate(this.W / 2 - tot * u / 2, this.H - h); g.scale(u, u); g.fillStyle = 'rgba(20,12,8,.82)'; g.beginPath(); g.roundRect(0, 4, tot, 70, 14); g.fill();
+    g.textBaseline = 'middle'; let x = 18;
+    for (const [key, txt, on, col, kw, tw] of items) {
+      const d = on ? 3 : 0, hot = key === 'K' && thumb === 2 ? 0.5 + 0.5 * Math.sin(time * 14) : 0;
+      g.fillStyle = '#8d8473'; g.beginPath(); g.roundRect(x, 15, kw, 34, 7); g.fill(); g.fillStyle = on || hot > 0.5 ? col : '#fff6e2'; g.beginPath(); g.roundRect(x, 11 + d, kw, 34, 7); g.fill();
+      g.fillStyle = '#1b1310'; g.textAlign = 'center'; g.font = `700 22px ${font}`; g.fillText(key, x + kw / 2, 29 + d);
+      g.fillStyle = col; g.textAlign = 'left'; g.font = `700 21px ${font}`; g.fillText(txt, x + kw + 8, 30, tw); x += kw + tw + 8 + gap;
+    }
+    g.restore();
+  }
   draw(g, labels, font, turbo, thumb = 0, time = 0) {
-    if (!this.touchUsed) return;
+    if (!this.touchUsed) return this.drawKeys(g, labels, font, turbo, thumb, time);
     const st = [...this.ptr.values()].find((p) => p.stick), c = st ? { x: st.x0, y: st.y0 } : this.home, R = this.R, on = {}; for (const p of this.ptr.values()) if (p.b) on[p.b] = 1;
     g.save(); g.globalAlpha = st ? 0.9 : 0.55; g.lineWidth = 3; g.fillStyle = 'rgba(20,12,8,.34)'; g.beginPath(); g.arc(c.x, c.y, R, 0, 7); g.fill();
     g.strokeStyle = turbo ? '#ff7a1a' : 'rgba(255,246,226,.75)'; g.lineWidth = turbo ? 7 : 3; g.stroke();

@@ -14,7 +14,7 @@ const release = (s, p) => (p.state === 'shot' ? p.t < apexT(p) : true); // pää
 const dir = (p, x, y) => { const dx = x - p.x, dy = y - p.y, d = hyp(dx, dy); return d < 0.1 ? { x: 0, y: 0 } : { x: dx / d, y: dy / d }; };
 const toHoop = (s, p) => dir(p, hoopX(s, p.team), C.hoopY);
 
-const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Tukeva heitto maasta', planted: 'Kierreheitto kylki edellä' };
+const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Tukeva heitto maasta', planted: 'Jarrutus ja kierreheitto' };
 const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta sisään', bag: 'Pussitus', push: 'Tukeva heitto korin alta', power: 'Voimalla korin alta', 2: 'Kaksin käsin korille' };
 const POST = { pivot: 'Pivot ja tömistys', spin: 'Pivot, kolme käännöstä', shoulder: 'Olkapäällä tilaa', fake: 'Olkapääkikka' };
 const POST_END = { pivot: PIVOT.end, shoulder: SHOULDER.end, fake: FAKE.end };
@@ -30,7 +30,9 @@ export function clipsFor(c) {
   const shoot = (s, p, t, at) => ({ shoot: t > at && release(s, p) });
   add('shot', SHOTS[m.shot] || (m.plain ? 'Ihan tavallinen heitto' : 'Hyppyheitto'), m.shot || m.plain, fl
     ? { at: [0.5, 4.8], in: (s, p, t) => ({ ...(t > 0.4 && p.state === 'move' && s.ball.owner === 0 ? { ...toHoop(s, p), turbo: true } : {}), shoot: p.x > 4.6 && release(s, p) }), want: scored('float') }
+    : m.shot === 'planted' ? { at: [0.2, 4.6], in: (s, p, t) => ({ ...(t > 0.4 && p.state === 'move' && s.ball.owner === 0 ? { ...toHoop(s, p), turbo: true } : {}), shoot: p.x > 3.6 && release(s, p) }), want: scored('jump') }
     : { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: scored('jump') });
+  if (m.shot === 'planted') add('stand', 'Sama heitto paikaltaan', true, { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: scored('jump') });
   add('lay', fl ? 'Floateri korin alta' : FINISH[m.finish] || (m.plain ? 'Peruskori' : 'Korin alta'), !fl && (m.finish || m.plain), {
     at: [3.6, 2.6], foe: m.finish === 'tentacle' ? [8.7, 4.3] : null,
     in: (s, p) => ({ ...(p.state === 'move' && s.ball.owner === 0 ? toHoop(s, p) : {}), shoot: s.ball.owner === 0 && distHoop(s, p) < 2.6 && release(s, p) }), want: scored(fl ? 'float' : m.shot === 'push' ? 'jump' : 'layup') });
@@ -148,7 +150,7 @@ export class Demo {
   draw(dt, raw, cx) {
     const { R, frames } = this, k = clamp(Math.ceil(this.pos), 1, this.length), a = clamp(this.pos - k + 1, 0, 1), f = frames[k], g = frames[k - 1], mix = (x, y) => x + (y - x) * a;
     R.an = copy(g.an); R.say = f.say && { ...f.say, loud: 1 };
-    const s = { ...f.s, p: f.s.p.map((p) => ({ ...p, t: Math.max(0, p.t - DT * (1 - a)) })) }; // hidastuksessa asento etenee myös askelten välissä
+    const s = { ...f.s, p: f.s.p.map((p) => ({ ...p, t: p.t < 0 ? p.t - DT * (1 - a) : Math.max(0, p.t - DT * (1 - a)) })) }; // hidastuksessa asento etenee myös askelten välissä
     const prev = { p: g.s.p.map((p) => [p.x, p.y, p.z]), b: [g.s.ball.x, g.s.ball.y, g.s.ball.z] }, c = f.cam, d = g.cam, q = c.p[this.focus], r = d.p[this.focus];
     const lim = Math.max(0, C.hl + 1.3 - R.W / 2 / (2.85 * R.H / 17.3));
     const view = this.near ? { cx, x: mix(r[0], q[0]), y: mix(r[1], q[1]), z: mix(r[2], q[2]) + 1.05 * R.chars[this.focus].look.height + 0.1, up: 0, zoom: 1.75 } : { cx: R.W / 2, x: clamp(mix(d.b, c.b), -lim, lim), y: 4, z: 1, up: mix(d.up, c.up), zoom: 1 };

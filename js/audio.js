@@ -32,6 +32,7 @@ const S = {
   rant: () => { [0, 0.13, 0.3].forEach((at, i) => { const f = [300, 380, 330][i]; tone(f, f * [1.25, 0.8, 0.6][i], [0.1, 0.13, 0.3][i], 0.16, 'sawtooth', at); hiss(f * 3.2, 5, [0.1, 0.13, 0.28][i], 0.35, 'bandpass', f * 2.3, at); }); },
   yell: () => { [0, 0.14, 0.27, 0.46].forEach((at, i) => { const f = [260, 300, 280, 350][i]; tone(f, f * [1.1, 1, 1.15, 0.8][i], [0.1, 0.1, 0.14, 0.24][i], 0.15, 'sawtooth', at); hiss(f * 3, 5, [0.1, 0.1, 0.14, 0.22][i], 0.32, 'bandpass', f * 2.2, at); }); }, // reipas ehdotus kavereille
   swear: () => { [0, 0.12].forEach((at, i) => { tone(190 - i * 20, 120, 0.13, 0.3, 'sawtooth', at); hiss(700, 3, 0.12, 0.45, 'bandpass', 420, at); }); tone(1000, 1000, 0.5, 0.16, 'sine', 0.26); hiss(420, 2, 0.4, 0.4, 'bandpass', 240, 0.78); }, // murahdus, sensuuripiippaus ja jälkimurina
+  brake: () => { tone(1750, 2500, 0.09, 0.09, 'square'); tone(2300, 1500, 0.14, 0.07, 'sawtooth', 0.08); hiss(2800, 3, 0.2, 0.3); }, // kengänpohjat vinkaisevat
   takeoff: () => hiss(300, 0.8, 0.4, 0.35, 'bandpass', 1500), jump: () => { if (Math.random() < 0.6) tone(1500, 2300, 0.05, 0.035, 'square'); },
   buzzer: () => { tone(196, 194, 0.9, 0.3, 'sawtooth'); tone(233, 231, 0.9, 0.25, 'square'); }, tick: () => tone(980, 980, 0.06, 0.2, 'square'),
   perfect: () => { tone(880, 880, 0.07, 0.14, 'triangle'); tone(1318, 1318, 0.12, 0.14, 'triangle', 0.06); },

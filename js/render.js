@@ -54,6 +54,7 @@ export class Renderer {
       case 'shoot': if (e.q > 0.82 && mine && p.moves?.plain) this.call('RIITTÄVÄN HYVÄ.', '#ffe14a', 0.55, 0.7); break;
       case 'takeoff': this.puff(p.x, p.y, 6); this.hype = Math.max(this.hype, 0.5 + e.far * 0.4); break;
       case 'land': if (p.state === 'follow' || p.state === 'fallen') this.puff(p.x, p.y, 4); break;
+      case 'brake': this.puff(p.x + Math.sign(p.vx) * 0.35, p.y, 7); this.puff(p.x - Math.sign(p.vx) * 0.2, p.y, 4); break;
       case 'plant': this.puff(p.x - 0.25, p.y, 2); this.puff(p.x + 0.25, p.y, 2); break;
       case 'net': this.net[e.side] = 1; break;
       case 'rim': this.rim[e.side] = Math.min(1, e.v / 8); break;

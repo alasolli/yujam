@@ -24,6 +24,7 @@ export const BULL = { hold: 0.6, say: 0.1, cd: 9 }; // tönäisy ei kaada, kuink
 export const isMad = (s, p) => (p.mad || 0) > s.t;
 const anger = (s, i) => { const p = s.p[i]; if (p?.moves?.temper) { p.mad = s.t + MAD.t; emit(s, 'mad', { i }); } };
 export const PLANT = { T: 0.44, flat: 0.05, end: 0.72, hold: 0.4, bonus: 0.13, block: 0.25 }; // tukeva heitto maasta: paras hetki, kuinka kauan se kestää, myöhäisin irrotus, kuinka kauan käsi jää saattamaan, lisätarkkuus, torjunnan vaikeus (nopea ja kierteinen pallo)
+export const BRAKE = { T: 0.34, v: 2.4, keep: 0.89 }; // jarrutus juoksusta ennen tukevaa heittoa: kesto, tätä kovemmasta vauhdista, paljonko vauhdista jää askeleessa (liuku noin metri)
 const BG = 14; // pallon painovoima
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -176,6 +177,10 @@ function tentShot(s, p, h, d) {
 function jumpShot(s, p) {
   setState(p, 'shot');
   if (toes(p)) return;
+  if (planted(p)) { // juoksusta: painuu matalaksi kylki edellä ja liukuu pysähdyksiin; heiton kello alkaa vasta siitä (p.t < 0 = jarruttaa)
+    const v = hyp(p.vx, p.vy); p.brk = v > BRAKE.v ? 1 : 0; p.plant = 0;
+    if (p.brk) { p.t = -BRAKE.T; p.lean = (p.vx * p.face) / v; emit(s, 'brake', { i: p.i }); return; }
+  }
   p.vz = planted(p) || heaves(p) ? 0 : jumpV(p); p.vx *= 0.35; p.vy *= 0.35; p.plant = 0;
   emit(s, planted(p) || heaves(p) ? 'plant' : 'jump', { i: p.i });
 }
@@ -534,7 +539,7 @@ function stepPlayer(s, p, inp) {
       if (press('pass') && pass(s, p, inp)) break;
       const G = planted(p) ? PLANT : heaves(p) ? PUSH : null, tip = !!G, ta = apexT(p), late = toes(p) ? p.t > ta * 1.75 : tip ? p.t > G.end : p.vz < 0 && p.z < 0.28;
       if (toes(p)) { ctl = 0; p.vx *= 0.8; p.vy *= 0.8; }
-      if (tip) { p.vx *= 0.86; p.vy *= 0.86; }
+      if (tip) { const k = p.t < 0 ? BRAKE.keep : 0.86; p.vx *= k; p.vy *= k; }
       if ((!inp.shoot && p.t > 0.13) || late) {
         const e = p.t - ta, w = p.moves?.shot === 'brow' ? 1.35 : 1; // puhdas tekniikka antaa ajoitukselle väljyyttä
         release(s, p, clamp(1 - (tip ? Math.max(0, Math.abs(e) - G.flat) : Math.abs(e + 0.01)) / ((e < 0 ? 0.3 : 0.26) * w), 0, 1), false);

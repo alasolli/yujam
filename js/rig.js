@@ -1,7 +1,7 @@
 // Hahmojen piirto. Hahmo on nivelnukke: asento (pose) on joukko lukuja, joita voi sekoittaa
 // toisiinsa, ja ulkonäkö tulee characters.js:n parametreista. Yksikkö on metri, y alaspäin, jalat nollassa.
 // Pää on erillinen kuva, joten sen tilalle voi myöhemmin vaihtaa piirretyn karikatyyrin (look.headImg).
-import { BAG, FAKE, SHOULDER, HOOK_T, SCOOP_T, PIVOT, TURN, TENT } from './sim.js';
+import { BRAKE, BAG, FAKE, SHOULDER, HOOK_T, SCOOP_T, PIVOT, TURN, TENT } from './sim.js';
 const INK = '#1b1310';
 const TAU = Math.PI * 2;
 
@@ -383,9 +383,13 @@ export function blend(a, b, k) { for (const i in b) a[i] += (b[i] - a[i]) * k; r
 // Oikea käsi heittää molempiin suuntiin: oikealle hyökätessä hänet nähdään selkäpuolelta (rear), vasemmalle edestä
 function sideShot(p, t, done) {
   const S = (a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
-  const d = S(0, 0.14), u = S(0.1, 0.28), e = S(0.33, 0.44), feet = { fx: 0.27, nx: -0.27, side: 1, rear: p.face > 0 ? 1 : 0 };
+  if (t < 0 && !done) { // jarrutus: lantio alas, jalat leveälle ja paino taakse menosuunnasta, pallo suojassa matalalla
+    const k = Math.min(1, (t + BRAKE.T) / 0.13), q = k * k * (3 - 2 * k), w = p.lean || 0;
+    return pose({ hy: 0.8 - 0.26 * q, hx: -0.1 * w * q, lean: 0.04 - 0.3 * w * q, tilt: 0.1 * w * q, fx: 0.27 + 0.2 * q, nx: -0.27 - 0.17 * q, fr: w > 0.3 ? -0.16 * q : 0, nr: w < -0.3 ? 0.16 * q : 0, side: 1, rear: p.face > 0 ? 1 : 0, ax: 0.16, ay: 0.3, bx: 0.26, by: 0.32 });
+  }
+  const low = p.brk && !done ? 1 : 0, d = low ? 1 : S(0, 0.14), u = S(0.1, 0.28), e = S(0.33, 0.44), wide = low * (1 - u) * 0.17, feet = { fx: 0.27 + wide, nx: -0.27 - wide, side: 1, rear: p.face > 0 ? 1 : 0 };
   if (done) return pose({ ...feet, hy: 0.92, lean: 0.03, tilt: -0.1, ax: 0.34, ay: -0.6, wr: 1.35 * S(0, 0.12), bx: -0.2, by: 0.62, open: 1 });
-  return pose({ ...feet, hy: 0.84 - 0.08 * d + 0.14 * u + 0.02 * e, lean: 0.02, tilt: -0.08, ax: 0.14 + 0.05 * u + 0.12 * e, ay: 0.22 - 0.64 * u - 0.18 * e, bx: 0.26 + 0.1 * u - 0.42 * e, by: 0.24 - 0.22 * u + 0.46 * e });
+  return pose({ ...feet, hy: 0.84 - 0.08 * d - 0.22 * low * (1 - u) + 0.14 * u + 0.02 * e, lean: 0.02, tilt: -0.08, ax: 0.14 + 0.05 * u + 0.12 * e, ay: 0.22 - 0.64 * u - 0.18 * e, bx: 0.26 + 0.1 * u - 0.42 * e, by: 0.24 - 0.22 * u + 0.46 * e });
 }
 export const poseFor = (p, an, s) => Object.assign(basePose(p, an, s), { wph: an.time * 5 });
 // Varpailla seisominen: e = 0 kyykky, 1 kantapäät ylhäällä ja vartalo suorana, pieni huojunta

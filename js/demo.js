@@ -14,7 +14,7 @@ const release = (s, p) => (p.state === 'shot' ? p.t < apexT(p) : true); // pää
 const dir = (p, x, y) => { const dx = x - p.x, dy = y - p.y, d = hyp(dx, dy); return d < 0.1 ? { x: 0, y: 0 } : { x: dx / d, y: dy / d }; };
 const toHoop = (s, p) => dir(p, hoopX(s, p.team), C.hoopY);
 
-const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Työntö leuan alta' };
+const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Työntö leuan alta', planted: 'Tukeva kierreheitto' };
 const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta sisään', bag: 'Pussitus', push: 'Työntö korin alta', power: 'Voimalla korin alta', 2: 'Kaksin käsin korille' };
 const POST = { pivot: 'Pivot ja tömistys', spin: 'Pivot, kolme käännöstä', shoulder: 'Olkapäällä tilaa', fake: 'Olkapääkikka' };
 const POST_END = { pivot: PIVOT.end, shoulder: SHOULDER.end, fake: FAKE.end };
@@ -28,10 +28,10 @@ export function clipsFor(c) {
   const m = c.moves || {}, P = { st: c.st, moves: m }, fl = m.shot === 'floater', noDunk = fl || ['scoop', 'bag', 'push'].includes(m.finish), out = [];
   const add = (id, name, own, o) => out.push({ id, name, own: !!own, len: 6, tail: 1.3, ball: 0, ...o });
   const shoot = (s, p, t, at) => ({ shoot: t > at && release(s, p) });
-  add('shot', SHOTS[m.shot] || 'Hyppyheitto', m.shot, fl
+  add('shot', SHOTS[m.shot] || (m.plain ? 'Ihan tavallinen heitto' : 'Hyppyheitto'), m.shot || m.plain, fl
     ? { at: [0.5, 4.8], in: (s, p, t) => ({ ...(t > 0.4 && p.state === 'move' && s.ball.owner === 0 ? { ...toHoop(s, p), turbo: true } : {}), shoot: p.x > 4.6 && release(s, p) }), want: scored('float') }
     : { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: scored('jump') });
-  add('lay', fl ? 'Floateri korin alta' : FINISH[m.finish] || 'Korin alta', !fl && m.finish, {
+  add('lay', fl ? 'Floateri korin alta' : FINISH[m.finish] || (m.plain ? 'Peruskori' : 'Korin alta'), !fl && (m.finish || m.plain), {
     at: [3.6, 2.6], foe: m.finish === 'tentacle' ? [8.7, 4.3] : null,
     in: (s, p) => ({ ...(p.state === 'move' && s.ball.owner === 0 ? toHoop(s, p) : {}), shoot: s.ball.owner === 0 && distHoop(s, p) < 2.6 && release(s, p) }), want: scored(fl ? 'float' : 'layup') });
   if (!noDunk) {
@@ -63,7 +63,7 @@ export function clipsFor(c) {
   add('steal', 'Riisto', false, { at: [-5.1, 4], foe: [-3.9, 4], ball: 2, in: (s, p, t) => ({ pass: t > 0.8 && t < 0.9 }), want: ev('steal', (e) => e.i === 0) });
   add('shove', 'Tönäisy', false, { at: [-6, 4], foe: [-4, 4], ball: 2, in: (s, p, t) => ({ turbo: true, pass: t > 0.7 && t < 0.8 }), want: ev('shove', (e) => e.i === 0), tail: 1.4 });
   add('fall', 'Kaatuminen', false, { at: [0, 4], mate: [5, 7], foe: [2, 4], ball: 1, vs: 'baroll-malone', inFoe: (s, p, t) => ({ turbo: true, pass: t > 0.7 && t < 0.8 }), want: ev('shove', (e) => e.to === 0), tail: 2 });
-  add('cheer', m.cheer === 'star' ? 'Tähden tuuletus' : 'Tuuletus', m.cheer, { at: [0, 4], ball: -1, over: [1, 0], len: 3.6 });
+  add('cheer', m.cheer === 'star' ? 'Tähden tuuletus' : m.plain ? 'Pieni peukku' : 'Tuuletus', m.cheer || m.plain, { at: [0, 4], ball: -1, over: [1, 0], len: 3.6 });
   add('sad', 'Tappion hetki', false, { at: [0, 4], ball: -1, over: [0, 1], len: 2.6 });
   return out.sort((a, b) => b.own - a.own);
 }

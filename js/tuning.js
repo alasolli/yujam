@@ -23,7 +23,7 @@ export const DEFAULTS = {
   shotClock: 20,
 };
 // Valikon temponappi: kerroin koko pelin nopeudelle
-export const PACES = [['Rento', 0.78], ['Normaali', 0.88], ['Nopea', 1]];
+export const PACES = [['Kuntosarja', 0.55], ['Vitosdivari', 0.78], ['Olympialaiset', 1]];
 export const TUNE = { ...DEFAULTS };
 
 // Pelin sisällä muutettavat säädöt: [avain, nimi, minimi, maksimi, askel]

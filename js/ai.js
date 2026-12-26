@@ -41,7 +41,7 @@ function withBall(s, p, a, out, tick, sk) {
   a.rel = 0;
   if (p.state === 'dip') { out.shoot = true; return out; }
   if (p.state === 'shoulder') { out.shoot = p.t > 0.3; return out; }
-  if (p.state === 'turn') { out.shoot = p.t > 0.5; return out; }
+  if (p.state === 'turn') { out.special = (p.turns || 0) + 1 < a.turns; out.shoot = !out.special && p.t > 0.5; return out; }
   if (p.state === 'pivot') { out.shoot = p.t > 0.4; out.turbo = p.turbo > 0.1; return out; }
   const hx = hoopX(s, p.team), side = Math.sign(hx), d = distHoop(s, p), o = nearestOpp(s, p);
   const m = s.p[mateOf(p.i)], mo = nearestOpp(s, m), md = distHoop(s, m);
@@ -58,6 +58,7 @@ function withBall(s, p, a, out, tick, sk) {
     if (s.phase === 'live' && p.state === 'move') {
       const R = rnd(s), urgent = s.shotClock < 2.5;
       const range = dunkRange(p);
+      if (p.moves?.post === 'spin' && pivotReady(s, p) && !p.cd && o.d < 2.4 && R < 0.75) { a.turns = 2 + Math.floor(rnd(s) * 4); out.special = true; return out; } // pyörii 2–5 kierrosta
       if (pivotReady(s, p) && !p.cd && o.d < 1.5 && R < 0.4) { out.special = true; return out; }
       if (tentReady(s, p) && R < 0.32) { out.shoot = true; aim(p, hx, out); return out; }
       if (d < range && p.turbo > 0.06 && (!front || fd > d * 0.9 ? R < 0.6 : R < 0.075 * sk)) { out.turbo = !(p.moves?.finish === 'hook' && d < 2.8 && rnd(s) < 0.75); out.shoot = true; a.press = 1; aim(p, hx, out); return out; }

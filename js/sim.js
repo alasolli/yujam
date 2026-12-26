@@ -13,7 +13,8 @@ export const BAG = { T: 0.34, bonus: 0.12, block: 0.22 }; // pussitus: pallo tip
 export const SHOULDER = { hit: 0.16, end: 0.42, reach: 1.5, pow: 8 }; // olkapäätyöntö: osumahetki, kesto, ulottuvuus ja kuinka lujaa puolustaja siirtyy
 export const PIVOT = { stomp: 0.2, end: 0.6, range: 3.4, seal: 0.7 }; // kolme tömähdystä; seal = kuinka kauan puolustaja jää selän taakse
 export const TENT = { T: 0.52, range: 3.6, near: 1.9 }; // lonkeroheitto: kesto, kantama ja milloin puolustaja on lähellä
-export const TURN = { fake: 0.24, turn: 0.48, end: 0.66, reach: 1.5, bite: 0.6 }; // harhautus, käännös tukijalan ympäri, askel läpi; bite = kuinka usein puolustaja menee halpaan
+export const TURN = { fake: 0.24, turn: 0.48, end: 0.66, reach: 1.5, bite: 0.6, again: 0.3, range: 4.2, base: 2, max: 6, cd: 0.35 }; // harhautus, käännös tukijalan ympäri, askel läpi; bite = kuinka usein puolustaja menee halpaan, again = sama joka lisäkierroksella
+// Kierroksia tulee base kappaletta napautuksesta ja enintään max, kun nappia pitää pohjassa tai painaa uudelleen; range = kuinka kaukaa korista
 export const KIN = { t: 2.5, shot: 0.06, say: 0.2, cd: 15 }; // sukulaissyöttö: kuinka kauan heitto on tarkempi, kuinka paljon, tekstin todennäköisyys ja tauko
 const BG = 14; // pallon painovoima
 
@@ -43,7 +44,7 @@ const shotV = (p) => jumpV(p) * (p.moves?.shot === 'squat' ? 1.12 : 1);
 export const strongY = (s, p) => (p.moves?.hand === 'R' ? -1 : 1) * sideOf(s, p.team); // vahvan puolen suunta y-akselilla
 // Tankki: liikemäärä (mom 0–1) kasvaa pallon kanssa edetessä; hidas lähtö, luja loppuvauhti
 const tankSpeed = (p) => 0.82 + 0.26 * (p.mom || 0);
-export const pivotReady = (s, p) => ['pivot', 'spin', 'shoulder'].includes(p.moves?.post) && s.ball.owner === p.i && distHoop(s, p) < PIVOT.range;
+export const pivotReady = (s, p) => ['pivot', 'spin', 'shoulder'].includes(p.moves?.post) && s.ball.owner === p.i && distHoop(s, p) < (p.moves.post === 'spin' ? TURN.range : PIVOT.range);
 const tentacle = (p) => p.moves?.finish === 'tentacle';
 // Lonkero: puolustaja tiellä korin lähellä, joten käsi pujotetaan raosta donkin sijaan
 export const tentReady = (s, p) => tentacle(p) && s.ball.owner === p.i && distHoop(s, p) < TENT.range && nearestOpp(s, p).d < TENT.near;
@@ -330,15 +331,20 @@ function shoulderStep(s, p) {
   emit(s, 'bump', { i: p.i, to: o.i, olka: true });
 }
 // Käännös tukijalan ympäri: harhautus yhteen suuntaan, pyörähdys toiseen ja pitkä askel puolustajan ohi korille
-function turnStep(s, p) {
+function turnStep(s, p, inp) {
   const was = p.t - DT, at = (t) => was < t && p.t >= t;
   if (at(TURN.fake)) for (const o of s.p) { // lähipuolustaja voi hypätä harhautukseen
     if (o.team === p.team || o.z > 0 || !['move', 'steal'].includes(o.state) || hyp(o.x - p.x, o.y - p.y) > TURN.reach) continue;
-    if (rnd(s) < clamp(TURN.bite + (p.st.pwr - o.st.pwr) * 0.02 - (o.st.blk - 5) * 0.02, 0.3, 0.85)) {
+    if (rnd(s) < clamp(TURN.bite + (p.st.pwr - o.st.pwr) * 0.02 - (o.st.blk - 5) * 0.02, 0.3, 0.85) * (p.turns ? TURN.again / TURN.bite : 1)) {
       setState(o, 'block'); o.vz = jumpV(o) * 0.9; o.vx = 0; o.vy = p.fake * 2.6; emit(s, 'fooled', { i: p.i, to: o.i });
     }
   }
-  if (at(TURN.turn)) { // askel läpi harhautuksen vastakkaiselta puolelta
+  if (at(TURN.turn)) {
+    p.turns++; emit(s, 'turned', { i: p.i, n: p.turns });
+    if (!p.wantShot && p.turns < TURN.max && (p.turns < TURN.base || p.more || inp.special)) { // uusi kierros samalla tukijalalla
+      p.more = 0; p.fake = -p.fake; p.t = TURN.fake - DT; return;
+    }
+    // askel läpi harhautuksen vastakkaiselta puolelta
     const dx = hoopX(s, p.team) - sideOf(s, p.team) * 0.6 - p.x, dy = C.hoopY - p.y, d = hyp(dx, dy) || 1, v = Math.min(5, d * 4);
     p.vx = (dx / d) * v; p.vy = (dy / d) * v - p.fake * (d > 0.9 ? 1.4 : 0); emit(s, 'turnstep', { i: p.i });
   }
@@ -422,7 +428,7 @@ function stepPlayer(s, p, inp) {
         if (press('pass')) { if (pass(s, p, inp)) break; }
         if (p.moves?.post === 'spin' && pivotReady(s, p) && !p.cd && press('special')) { // harhautus sinne, missä puolustaja jo on
           const o = nearestOpp(s, p).p; p.fake = Math.sign(o.y - p.y) || 1;
-          setState(p, 'turn'); p.vx = p.vy = 0; p.face = sideOf(s, p.team); emit(s, 'pivot', { i: p.i }); break;
+          setState(p, 'turn'); p.turns = p.more = p.wantShot = 0; p.vx = p.vy = 0; p.face = sideOf(s, p.team); emit(s, 'pivot', { i: p.i }); break;
         }
         if (p.moves?.post === 'shoulder' && pivotReady(s, p) && !p.cd && press('special')) { // olkapää osoittaa puolustajaan
           setState(p, 'shoulder'); p.vx = p.vy = 0; p.face = Math.sign(nearestOpp(s, p).p.x - p.x) || p.face; break;
@@ -462,8 +468,10 @@ function stepPlayer(s, p, inp) {
       ctl = 0; p.vx *= 0.93; p.vy *= 0.93;
       if (!has) { setState(p, 'move'); break; }
       if (press('pass') && pass(s, p, inp)) break;
-      turnStep(s, p);
-      if (p.t >= TURN.end) { setState(p, 'move'); p.cd = 0.9; p.seal = PIVOT.seal; if (canPlay && (inp.shoot || p.buf.shoot > 0)) { p.buf.shoot = 0; startShot(s, p, inp); } }
+      if (press('special')) p.more = 1;
+      if (press('shoot')) p.wantShot = 1; // heittonappi päättää pyörimisen
+      turnStep(s, p, inp);
+      if (p.t >= TURN.end) { setState(p, 'move'); p.cd = TURN.cd; p.seal = PIVOT.seal; if (canPlay && (inp.shoot || p.wantShot)) startShot(s, p, inp); }
       break;
     case 'bumped': ctl = 0.12; p.vx *= 0.9; p.vy *= 0.9; if (p.t > 0.32) setState(p, 'move'); break;
     case 'dip': // syväkyykky, pallo on yhä riistettävissä

@@ -2,6 +2,7 @@
 import { C, clamp, hyp, sideOf, mateOf, apexT, THUMB, TURN, TENT, tentTip } from './sim.js';
 import { TUNE } from './tuning.js';
 import { drawCharacter, poseFor, pose, blend, shade } from './rig.js';
+const TURN_TXT = ['PIVOT!', 'TUPLAPIVOT!', 'TRIPLAPIVOT!', 'NELJÄS KIERROS!', 'VIIDES KIERROS!', 'HYRRÄ!']; // pivotin kierrokset
 const KIN_TXT = ['BRO CONNECTION!', 'VELJEKSET!', 'VELI LÖYSI VELJEN!', 'SAMAA VERTA!', 'KOTIPIHAN KUVIO!']; // veljessyötön satunnaiset tekstit
 
 const TAU = Math.PI * 2, INK = '#1b1310';
@@ -67,7 +68,8 @@ export class Renderer {
       case 'stomp': this.shake = Math.max(this.shake, e.hit ? 0.34 : 0.24); this.puff(p.x + p.face * 0.4, p.y, 5); if (e.hit) this.sparks(p.x, p.y, 1, 5, ['#fff', '#ffe14a']); if (e.n === 1 && mine) this.call('PIVOT!', '#ffe14a', 0.6, 0.8); break;
       case 'kin': if (!this.calls.some((c) => c.t < 0.6 && c.delay <= 0)) this.call(KIN_TXT[(s.t * 7 | 0) % KIN_TXT.length], '#ffe14a', 0.6, 1.1); break;
       case 'fooled': this.call('HARHAUTUS!', '#ffe14a', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break;
-      case 'turnstep': this.puff(p.x + p.face * 0.3, p.y, 4); if (mine && !this.calls.some((c) => c.txt === 'HARHAUTUS!')) this.call('PIVOT!', '#fff', 0.55, 0.6); break;
+      case 'turnstep': this.puff(p.x + p.face * 0.3, p.y, 4); break;
+      case 'turned': this.puff(p.x, p.y, 3); if (mine && (e.n > 2 || !this.calls.some((c) => c.txt === 'HARHAUTUS!'))) this.call(TURN_TXT[Math.min(e.n, TURN_TXT.length) - 1], e.n > 2 ? '#ffe14a' : '#fff', 0.5 + e.n * 0.05, 0.6); break;
       case 'bump': { const q = s.p[e.to]; this.shake = 0.32; this.sparks((p.x + q.x) / 2, q.y, 1.3, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 4); this.call(e.olka ? 'OLKAPÄÄ!' : e.wall ? 'KUIN SEINÄÄN!' : 'JYRÄ!', '#fff', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break; }
       case 'poster': this.shake = 0.35; this.sparks(p.x, p.y, p.z + 1, 8, ['#fff']); break;
       case 'ankle': this.call('NILKAT MENI!', '#fff', 0.7); break;

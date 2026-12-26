@@ -21,6 +21,7 @@ const S = {
   rim: (e) => { const v = Math.min(0.3, e.v * 0.05); [410, 655, 1090, 1730].forEach((f, i) => tone(f, f * 0.99, 0.28 - i * 0.04, v / (i + 1), 'triangle')); },
   board: () => { tone(210, 120, 0.09, 0.45, 'triangle'); hiss(500, 1, 0.05, 0.25); },
   dunk: () => { tone(120, 34, 0.5, 1); hiss(240, 0.7, 0.32, 0.9, 'lowpass'); [300, 470, 770, 1240].forEach((f, i) => tone(f, f * 0.96, 0.6, 0.17 / (i + 1), 'triangle')); },
+  boom: () => { tone(82, 24, 1.1, 1); tone(55, 28, 0.9, 0.8, 'triangle', 0.06); hiss(140, 0.6, 0.9, 1, 'lowpass', 50); }, // tykinlaukauksen jyrähdys
   block: () => { tone(260, 70, 0.14, 0.8, 'triangle'); hiss(1400, 0.8, 0.09, 0.6); },
   shove: () => { tone(130, 45, 0.18, 0.8); hiss(500, 0.7, 0.12, 0.6, 'lowpass'); },
   stomp: (e) => { tone(105, 38, 0.2, 0.75); hiss(320, 0.7, 0.1, e.hit ? 0.6 : 0.3, 'lowpass'); }, fooled: () => { tone(320, 760, 0.16, 0.35); }, turned: (e) => { tone(200 + e.n * 45, 120 + e.n * 30, 0.1, 0.35); hiss(2600, 2, 0.08, 0.3); }, turnstep: () => { tone(120, 60, 0.12, 0.5); hiss(2600, 2, 0.09, 0.35); }, bump: () => { tone(150, 40, 0.24, 0.9); hiss(420, 0.7, 0.16, 0.7, 'lowpass'); },

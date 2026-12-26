@@ -87,6 +87,10 @@ export class Renderer {
       case 'plow': this.puff(p.x, p.y, 4); this.hype = Math.max(this.hype, 0.6); break;
       case 'wall': { const q = s.p[e.to]; this.shake = Math.max(this.shake, 0.2); this.sparks((p.x + q.x) / 2, q.y, 1.1, 6, ['#fff', '#ffe14a']); break; }
       case 'poster': this.shake = 0.35; this.sparks(p.x, p.y, p.z + 1, 8, ['#fff']); break;
+      case 'boom': { // paineaalto lattiassa, pölyä ja kipinöitä renkaasta
+        const x = e.side * C.hoopX; this.shake = 1; this.rim[e.side] = 2.6; this.flash = 0.7;
+        for (const [life, r, w] of [[0.55, 3.4, 0.16], [0.75, 2.5, 0.09]]) this.parts.push({ ring: r, w, x, y: C.hoopY, z: 0.02, vx: 0, vy: 0, vz: 0, g: 0, life, t: 0 });
+        this.sparks(x, C.hoopY - 0.2, C.rimZ, 26, ['#fff', '#ff9a2e', '#ffe14a']); this.puff(x - e.side * 0.5, C.hoopY, 12); break; }
       case 'violation': this.call('AIKA LOPPUI', '#ff6b5a', 0.6); break;
       case 'match': this.call('OTTELUPALLO!', '#ffe14a', 0.7, 1.4, 1); break;
       case 'over': this.hype = 1; break;
@@ -316,7 +320,7 @@ export class Renderer {
         const f = v > 1 ? 2.5 + v * 0.12 : 2; const o = an.drib; an.drib = (an.drib + dt * f) % 1; if (o < 0.5 && an.drib >= 0.5) this.onDribble();
         const u = Math.abs(an.drib * 2 - 1), h = 0.17 + ((p.moves?.gait === 'low' ? 0.72 : 0.8) * H - 0.17) * (1 - (1 - u) * (1 - u) * 1) ; an.dribY = 0.3 + 0.2 * (1 - u);
         ball = { x: 0.5 + v * 0.02, y: -h };
-      } else ball = p.state === 'shot' && p.moves?.shot === 'planted' ? 'far' : p.state === 'shot' && p.moves?.shot === 'floater' ? 'hand' : p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' && p.moves?.finish !== 2 && p.moves?.finish !== 'power' ? 'hand' : 'both';
+      } else ball = p.state === 'shot' && p.moves?.shot === 'planted' ? 'far' : p.state === 'shot' && p.moves?.shot === 'floater' ? 'hand' : p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' && p.dk.kind !== 'flip' ? (p.dk.kind === 'legs' && p.t > p.dk.T * 0.47 ? 'far' : 'hand') : p.state === 'layup' && p.moves?.finish !== 2 && p.moves?.finish !== 'power' ? 'hand' : 'both';
     } else an.dribY = 0.4;
     const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked', 'dip', 'pivot', 'turn', 'shoulder', 'fake', 'bumped'].includes(p.state) || (p.state === 'layup' && ['hook', 'tentacle', 'scoop', 'bag'].includes(p.moves?.finish));
     const T = poseFor(p, an, s), weak = p.moves?.hand && (p.moves?.hand === 'R') !== (p.face > 0) && (has || p.state === 'follow'); // kuljettava käsi onkin kauempi
@@ -414,6 +418,7 @@ export class Renderer {
       p.t += dt; if (p.t > p.life) continue; p.vz -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.z < 0.03 && !p.puff) { p.z = 0.03; p.vz *= -0.4; }
       const u = 1 - p.t / p.life, [x, y, k] = this.proj(p.x, p.y, p.z);
       if (p.txt) { g.font = `400 ${k * 0.55}px ${DISPLAY}`; g.textAlign = 'center'; g.lineJoin = 'round'; g.globalAlpha = Math.min(1, u * 3); g.lineWidth = k * 0.12; g.strokeStyle = INK; g.strokeText(p.txt, x, y); g.fillStyle = p.col; g.fillText(p.txt, x, y); g.globalAlpha = 1; continue; }
+      if (p.ring) { const r = p.ring * (1 - u * u) * k; g.globalAlpha = u * 0.85; g.strokeStyle = '#fff6e2'; g.lineWidth = p.w * k * (0.4 + u); g.beginPath(); g.ellipse(x, y, r, r * 0.3, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; continue; }
       if (p.flame) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,${60 + 150 * u | 0},20,${u * 0.55})`; g.beginPath(); g.arc(x, y, p.r * k * (0.4 + u), 0, TAU); g.fill(); g.restore(); continue; }
       g.globalAlpha = p.puff ? u * 0.45 : 1; g.fillStyle = p.col; g.beginPath(); g.arc(x, y, p.r * k * (p.puff ? 1.7 - u : u), 0, TAU); g.fill(); g.globalAlpha = 1;
     }

@@ -61,6 +61,8 @@ function show(id) { for (const e of document.querySelectorAll('.scr')) e.hidden 
 const HIT = { bump: [0.05, 25], shove: [0.06, 25], block: [0.07, 30], poster: [0.05, 20], steal: [0.03, 15], thumb: [0.12, 60] };
 // Peukalokikan hidastus: peukalo nousee pystyyn (noin 1,1 s), tökkäys on hyvin hidas (noin 1,5 s) ja pomppu vähän nopeampi. Säätö "Hidastukset" vaikuttaa tähänkin.
 const thumbDt = (dt, raw, s = S) => { const p = mode !== 'menu' && s.p.find((q) => q.state === 'thumb' && q.t < THUMB.hit + 0.24); return p ? dt + (Math.min(dt, raw * (p.t < THUMB.aim ? 0.18 : p.t < THUMB.hit ? 0.08 : 0.42)) - dt) * Math.min(1, TUNE.slowmo) : dt; };
+// Tykkidonkin lakipiste näkyy hidastettuna
+const megaDt = (dt, s = S) => (mode !== 'menu' && s.p.some((q) => q.state === 'dunk' && q.dk.big && q.t > q.dk.T * 0.42 && q.t < q.dk.T * 0.78) ? dt * (1 - 0.42 * Math.min(1, TUNE.slowmo)) : dt);
 function onEvents() {
   for (const e of S.ev) {
     R.event(e, S);
@@ -69,6 +71,7 @@ function onEvents() {
     else au.play(e.type, e);
     if (e.type === 'shoot' && e.q > 0.82 && S.p[e.i].team === 0) au.play('perfect');
     if (HIT[e.type]) { stop = Math.max(stop, HIT[e.type][0] * TUNE.slowmo); const me = e.i === S.ctrl || e.to === S.ctrl; if (me) au.buzz(HIT[e.type][1]); }
+    if (e.type === 'boom') { slow = 0.55 * TUNE.slowmo; au.buzz(120); }
     if (e.type === 'tentacle' && e.i === S.ctrl && S.p[e.i].thread) slow = 0.75 * TUNE.slowmo; // oma lonkeroheitto näkyy hidastettuna
     if (e.type === 'over') endT = 1.8;
   }
@@ -89,7 +92,7 @@ export function frame(now) {
   if (mode !== 'pause' && S) {
     let dt = raw * TUNE.gameSpeed * PACES[opt.pace][1];
     if (stop > 0) { stop -= raw; dt *= 0.04; } else if (slow > 0) { slow -= raw; dt *= 0.4; }
-    dt = thumbDt(dt, raw);
+    dt = megaDt(thumbDt(dt, raw));
     acc += dt;
     while (acc >= DT) {
       acc -= DT; prev = snap(S);
@@ -200,7 +203,7 @@ function demoFrame(raw) {
   let dt = 0;
   if (playing && rest > 0) { if ((rest -= raw) <= 0) demoNext(); } // pieni hengähdys ennen uusintaa
   else if (playing) {
-    dt = thumbDt(raw * TUNE.gameSpeed * PACES[opt.pace][1] * dm.speed, raw, D.S);
+    dt = thumbDt(raw * TUNE.gameSpeed * PACES[opt.pace][1] * dm.speed, raw, D.S); dt = megaDt(dt, D.S);
     const more = D.play(dt, (f) => { if (dm.speed < 0.5) return; if (f.drib) au.play('dribble'); if (f.rant) au.play(f.rant); for (const e of f.s.ev) au.play(e.type === 'score' && e.kind === 'dunk' ? 'dunk' : e.type, e); });
     if (!more) rest = 0.6; else if (dm.game && D.S.phase === 'over' && D.S.phaseT === 0 && D.pos >= D.length - 1 && (endT -= raw) <= 0) { endT = 1.8; demoGame(D.match[0]); }
   }

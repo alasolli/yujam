@@ -1,7 +1,7 @@
 // Demo-moodi: hahmon liikkeet yksi kerrallaan ja kahden tekoälyjoukkueen ottelu katseltavaksi.
 // Liike on oikea pelitilanne valmiiksi kirjoitetulla ohjauksella, joten se näyttää samalta kuin pelissä.
 // Jokainen askel jää muistiin, ja siksi kuvaa voi hidastaa, pysäyttää ja kelata kumpaankin suuntaan.
-import { newGame, step, give, DT, C, clamp, hyp, hoopX, sideOf, distHoop, dunkRange, apexT, SHOULDER, FAKE, PIVOT } from './sim.js';
+import { newGame, step, give, DT, C, clamp, hyp, hoopX, sideOf, distHoop, dunkRange, apexT, SHOULDER, FAKE, PIVOT, MEGA } from './sim.js';
 import { think } from './ai.js';
 import { PLAYERS, playerById } from './characters.js';
 import { pose } from './rig.js';
@@ -19,7 +19,7 @@ const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta si
 const POST = { pivot: 'Pivot ja tömistys', spin: 'Pivot, kolme käännöstä', shoulder: 'Olkapäällä tilaa', fake: 'Olkapääkikka' };
 const POST_END = { pivot: PIVOT.end, shoulder: SHOULDER.end, fake: FAKE.end };
 const GUARD = { innocent: 'Viaton puolustus', tentacle: 'Lonkeropuolustus', wide: 'Leveä puolustus', wall: 'Muuripuolustus' };
-const DUNKS = { twohand: 'kaksin käsin', tomahawk: 'yhdellä kädellä', windmill: 'tuulimylly', spin: 'pyörähdys', heli: 'helikopteri' };
+const DUNKS = { twohand: 'kaksin käsin', tomahawk: 'yhdellä kädellä', windmill: 'tuulimylly', spin: 'pyörähdys', heli: 'helikopteri', cannon: 'tykinlaukaus', legs: 'jalkojen välistä', twister: 'kaksi kierrosta', flip: 'voltti' };
 
 // Liike: at/mate/foe/foe2 = aloituspaikat, ball = kenellä pallo on (0 = katseltava hahmo, 1 = kaveri, 2 = vastustaja, -1 = irti),
 // in(s, p, t, v) = hahmon ohjaus, inFoe/inMate = muiden, want = tapahtuma, jonka pitää toteutua, tail = kuinka kauan sen jälkeen katsotaan,
@@ -33,15 +33,15 @@ export function clipsFor(c) {
     : m.shot === 'planted' ? { at: [0.2, 4.6], in: (s, p, t) => ({ ...(t > 0.4 && p.state === 'move' && s.ball.owner === 0 ? { ...toHoop(s, p), turbo: true } : {}), shoot: p.x > 3.6 && release(s, p) }), want: scored('jump') }
     : { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: scored('jump') });
   if (m.shot === 'planted') add('stand', 'Sama heitto paikaltaan', true, { at: [4.9, 3.4], in: (s, p, t) => shoot(s, p, t, 0.8), want: scored('jump') });
-  add('lay', fl ? 'Floateri korin alta' : FINISH[m.finish] || (m.plain ? 'Peruskori' : 'Korin alta'), !fl && (m.finish || m.plain), {
+  add('lay', fl ? 'Floateri korin alta' : FINISH[m.finish] || (m.drive === 'barge' ? 'Puskee korille, polvi ylös' : m.plain ? 'Peruskori' : 'Korin alta'), !fl && (m.finish || m.plain || m.drive === 'barge'), {
     at: [3.6, 2.6], foe: m.finish === 'tentacle' ? [8.7, 4.3] : null,
     in: (s, p) => ({ ...(p.state === 'move' && s.ball.owner === 0 ? toHoop(s, p) : {}), shoot: s.ball.owner === 0 && distHoop(s, p) < 2.6 && release(s, p) }), want: scored(fl ? 'float' : m.shot === 'push' ? 'jump' : 'layup') });
   if (!noDunk) {
-    const far = dunkRange(P) * 0.96, k = far / 5, one = m.finish === 2 || m.finish === 'power';
-    const kinds = one ? ['twohand'] : [...new Set(['twohand', ...(k > 0.75 ? ['spin', 'heli', 'tomahawk'] : k > 0.4 ? ['tomahawk', 'windmill', 'spin'] : ['tomahawk'])])];
+    const far = dunkRange(P) * 0.96, k = far / 5, big = m.dunk === 'mega', one = !big && (m.finish === 2 || m.finish === 'power');
+    const kinds = big ? MEGA : one ? ['twohand'] : [...new Set(['twohand', ...(k > 0.75 ? ['spin', 'heli', 'tomahawk'] : k > 0.4 ? ['tomahawk', 'windmill', 'spin'] : ['tomahawk'])])];
     for (const kind of kinds) {
       const d = kind === 'twohand' && !one ? 1.95 : far;
-      add('dunk-' + kind, 'Donkki, ' + DUNKS[kind], false, { at: [9.6 - d - 3.6, 4.6], in: (s, p) => ({ ...(p.state === 'move' && s.ball.owner === 0 ? toHoop(s, p) : {}), turbo: true, shoot: s.ball.owner === 0 && distHoop(s, p) < d }), want: ev('score', (e) => e.i === 0 && e.dk === kind) });
+      add('dunk-' + kind, 'Donkki, ' + DUNKS[kind], big, { at: [9.6 - d - 3.6, 4.6], in: (s, p) => ({ ...(p.state === 'move' && s.ball.owner === 0 ? toHoop(s, p) : {}), turbo: true, shoot: s.ball.owner === 0 && distHoop(s, p) < d }), want: ev('score', (e) => e.i === 0 && e.dk === kind) });
     }
     const a = Math.max(1.4, dunkRange(P) * 0.85);
     add('alley', 'Alley-oop', false, { at: [9.6 - a, 5], mate: [9.6 - a - 3.4, 6.6], ball: 1, inMate: (s, p, t) => ({ pass: t > 0.8, turbo: t > 0.8 }), want: ev('score', (e) => e.i === 0 && e.alley) });
@@ -49,6 +49,7 @@ export function clipsFor(c) {
   if (m.post) add('post', POST[m.post], true, { at: [7.2, 3.8], foe: [m.post === 'shoulder' ? 8.2 : 7.9, 4.3], in: (s, p, t) => m.post === 'spin' ? { special: (t > 0.7 && t < 0.8) || (p.state === 'turn' && p.turns < 2), shoot: p.state === 'turn' ? p.turns > 2 : p.state === 'shot' && release(s, p) } : ({ special: t > 0.7 && t < 0.8, shoot: (p.state !== 'move' && p.state !== 'shot' && t > 0.7 + POST_END[m.post] - 0.15) || p.state === 'shot' && release(s, p) }), saw: m.post === 'fake' ? ev('fooled') : null, want: scored() });
   if (m.post === 'fake') add('fakefar', 'Olkapääkikka kauempaa', true, { at: [4.6, 3.2], foe: [5.7, 3.6], in: (s, p, t) => ({ special: t > 0.7 && t < 0.8, shoot: (p.state === 'fake' && p.t > 0.6) || (p.state === 'shot' && release(s, p)) }), saw: ev('fooled'), want: scored() });
   if (m.drive === 'tank') add('tank', 'Etenee kuin tankki', true, { at: [-3, 4], foe: [2.6, 4.1], in: (s, p, t) => (t > 0.4 && p.x < 6 ? { x: 1, turbo: true } : {}), want: ev('bump', (e) => e.i === 0) });
+  if (m.drive === 'barge') add('barge', 'Puskee puolustajan ohi', true, { at: [-1, 4], foe: [2.6, 4.12], in: (s, p, t) => (t > 0.4 && p.x < 7 ? { x: 1, turbo: t > 0.8 } : {}), want: ev('bump', (e) => e.i === 0) });
   if (m.trick === 'thumb') add('thumb', 'Peukalokikka', true, { at: [-8.2, 4], foe: [-7, 4], ball: 2, in: (s, p, t) => ({ pass: t > 0.6 && t < 0.7 }), want: ev('thumb'), tail: 1.4 });
   if (m.kin) add('kin', 'Veljessyöttö', true, { at: [5, 2.2], mate: [1.6, 5.6], ball: 1, kin: m.kin, inMate: (s, p, t) => ({ pass: t > 0.7 }), in: (s, p, t) => shoot(s, p, t, 1.7), saw: ev('kin'), want: scored() });
   if (m.drive === 'bull') add('bull', 'Ei pysähdy puolustajaan', true, { at: [-1, 4], foe: [2.4, 4.15], in: (s, p, t) => (t > 0.4 && p.x < 7 ? { x: 1, turbo: t > 1 } : {}), want: ev('plow', (e) => e.i === 0) });

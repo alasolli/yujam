@@ -82,7 +82,7 @@ function withBall(s, p, a, out, tick, sk) {
     if (!a.lane) a.lane = p.y > 4 ? -1 : 1;
     if (p.y < 1) a.lane = 1; if (p.y > 7) a.lane = -1;
     if (p.moves?.hand) a.lane = strongY(s, p); // ei koskaan heikolta puolelta
-    x = p.x + side * 1.6; y = clamp(front.y + a.lane * 2.4, 0.5, 7.5);
+    x = p.x + side * 1.6; y = clamp(front.y + a.lane * (p.moves?.drive === 'barge' && !p.bumpCd ? 0.7 : 2.4), 0.5, 7.5); // puskija ei juuri kierrä
   } else if (d > 6 && p.moves?.hand) y = clamp(4 - strongY(s, p) * 2, 0.5, 7.5); // tilaa vahvalle puolelle
   else if (d > 6) y = clamp(4 + (p.i % 2 ? 1 : -1) * 1.8, 0.5, 7.5);
   go(p, x, y, out, a.wantTurbo, 0.1);

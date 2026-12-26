@@ -23,7 +23,7 @@ export const MAD = { t: 3, speed: 1.05, shove: 0.1, shot: 0.05 }; // kiehahdus r
 export const BULL = { hold: 0.6, say: 0.1, cd: 9 }; // tönäisy ei kaada, kuinka pitkä puskeminen näytetään, tekstien tauko
 export const isMad = (s, p) => (p.mad || 0) > s.t;
 const anger = (s, i) => { const p = s.p[i]; if (p?.moves?.temper) { p.mad = s.t + MAD.t; emit(s, 'mad', { i }); } };
-export const PLANT = { T: 0.36, flat: 0.05, end: 0.62, hold: 0.4, bonus: 0.13, block: 0.25 }; // tukeva heitto maasta: paras hetki, kuinka kauan se kestää, myöhäisin irrotus, kuinka kauan käsi jää saattamaan, lisätarkkuus, torjunnan vaikeus (nopea ja kierteinen pallo)
+export const PLANT = { T: 0.44, flat: 0.05, end: 0.72, hold: 0.4, bonus: 0.13, block: 0.25 }; // tukeva heitto maasta: paras hetki, kuinka kauan se kestää, myöhäisin irrotus, kuinka kauan käsi jää saattamaan, lisätarkkuus, torjunnan vaikeus (nopea ja kierteinen pallo)
 const BG = 14; // pallon painovoima
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

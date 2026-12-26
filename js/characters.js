@@ -53,7 +53,7 @@ const st = (spd, sht, dnk, stl, blk, pwr) => ({ spd, sht, dnk, stl, blk, pwr });
 //   mind 'shooter': tekoäly heittää tavallista useammin, kun paikka on auki
 //   gait 'block': jäykkä haara-askel, vartalo keinuu yhtenä kappaleena, kiihtyy ja kääntyy hitaasti · shot 'push' ja finish 'push': heittää aina jalat tukevasti maassa, myös korin alta, ei donkkeja
 //   post 'fake': ylisuuri olkapääkikka, kun puolustaja on lähellä (Pyöri-nappi); korin alla myös heittonappi tekee sen ennen heittoa
-//   shot 'planted': heittää maasta molemmat jalat tukevasti paikallaan: matala kaari ja paljon kierrettä
+//   shot 'planted': seisoo lähes sivuttain koriin jalat tukevasti maassa ja heittää oikealla kädellä otsalta: matala kaari ja paljon kierrettä
 //   reach: kuinka monta metriä käsi yltää muita korkeammalle: torjunnat ja levypallot onnistuvat melkein hyppäämättä
 //   plain: tavallisuus tavaramerkkinä: ajoitus vaikuttaa puolet vähemmän (huonokin heitto on ihan ok, täydellinenkin vain hyvä), laimeat kuulutukset ja pieni peukku tuuletuksena
 // name = koko pelinimi, short = lyhenne ahtaisiin paikkoihin ottelussa (valikossa näkyy aina koko nimi). Nimet ovat aina keksittyjä muunnelmia.

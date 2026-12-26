@@ -14,7 +14,7 @@ const release = (s, p) => (p.state === 'shot' ? p.t < apexT(p) : true); // pää
 const dir = (p, x, y) => { const dx = x - p.x, dy = y - p.y, d = hyp(dx, dy); return d < 0.1 ? { x: 0, y: 0 } : { x: dx / d, y: dy / d }; };
 const toHoop = (s, p) => dir(p, hoopX(s, p.team), C.hoopY);
 
-const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Tukeva heitto maasta', planted: 'Tukeva kierreheitto' };
+const SHOTS = { floater: 'Floateri vauhdista', squat: 'Syväkyykystä varpaille', low: 'Matala heitto', brow: 'Heitto otsalta', behind: 'Heitto pään takaa', stiff: 'Kankea heitto', push: 'Tukeva heitto maasta', planted: 'Kierreheitto kylki edellä' };
 const FINISH = { hook: 'Koukku', tentacle: 'Lonkeroheitto', scoop: 'Alakautta sisään', bag: 'Pussitus', push: 'Tukeva heitto korin alta', power: 'Voimalla korin alta', 2: 'Kaksin käsin korille' };
 const POST = { pivot: 'Pivot ja tömistys', spin: 'Pivot, kolme käännöstä', shoulder: 'Olkapäällä tilaa', fake: 'Olkapääkikka' };
 const POST_END = { pivot: PIVOT.end, shoulder: SHOULDER.end, fake: FAKE.end };

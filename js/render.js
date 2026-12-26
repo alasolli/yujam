@@ -81,7 +81,7 @@ export class Renderer {
       case 'shove': { const q = s.p[e.to]; this.shake = 0.28 * e.pow; this.sparks(q.x, q.y, 1.2, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 5); this.hype = Math.max(this.hype, 0.6); break; }
       case 'stomp': this.shake = Math.max(this.shake, e.hit ? 0.34 : 0.24); this.puff(p.x + p.face * 0.4, p.y, 5); if (e.hit) this.sparks(p.x, p.y, 1, 5, ['#fff', '#ffe14a']); if (e.n === 1 && mine) this.call('PIVOT!', '#ffe14a', 0.6, 0.8); break;
       case 'kin': if (!this.calls.some((c) => c.t < 0.6 && c.delay <= 0)) this.call(KIN_TXT[(s.t * 7 | 0) % KIN_TXT.length], '#ffe14a', 0.6, 1.1); break;
-      case 'fooled': this.call(e.olka ? 'OLKAPÄÄKIKKA!' : 'HARHAUTUS!', '#ffe14a', 0.7, e.olka ? 1 : 0.8); this.hype = Math.max(this.hype, 0.6); break;
+      case 'fooled': if (!e.olka) this.call('HARHAUTUS!', '#ffe14a', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break;
       case 'turnstep': this.puff(p.x + p.face * 0.3, p.y, 4); break;
       case 'turned': this.puff(p.x, p.y, 3); if (mine && (e.n > 2 || !this.calls.some((c) => c.txt === 'HARHAUTUS!'))) this.call(TURN_TXT[Math.min(e.n, TURN_TXT.length) - 1], e.n > 2 ? '#ffe14a' : '#fff', 0.5 + e.n * 0.05, 0.6); break;
       case 'bump': { const q = s.p[e.to]; this.shake = 0.32; this.sparks((p.x + q.x) / 2, q.y, 1.3, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 4); this.call(e.bull ? 'EI HORJAHDAKAAN!' : e.olka ? 'OLKAPÄÄ!' : e.wall ? 'KUIN SEINÄÄN!' : 'JYRÄ!', '#fff', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break; }

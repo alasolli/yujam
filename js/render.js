@@ -31,12 +31,15 @@ export class Renderer {
   }
 
   /* ---------- tapahtumat simulaatiosta ---------- */
-  event(e, s) {
-    const p = e.i != null ? s.p[e.i] : null, col = p ? this.teams[p.team].ui : '#fff';
-    const mine = p && p.team === s.human;
+  mood(e, s) { // puhekuplat: kenen heitto tai pallo meni hukkaan
     const lost = e.type === 'miss' ? e.i : e.type === 'block' ? e.on : e.type === 'steal' ? e.from : e.type === 'violation' ? -1 : null;
     if (lost >= 0 && s.p[lost]?.moves?.rant) this.rant(lost, e.type === 'miss' ? 0.4 : 0); // raudasta voi vielä pudota sisään
     if (e.type === 'score' && this.say && s.p[this.say.i].team === e.team) this.say = null;
+  }
+  event(e, s) {
+    const p = e.i != null ? s.p[e.i] : null, col = p ? this.teams[p.team].ui : '#fff';
+    const mine = p && p.team === s.human;
+    this.mood(e, s);
     switch (e.type) {
       case 'shoot': if (e.q > 0.82 && mine) this.call(p.moves?.shot === 'brow' && !e.layup ? 'OPPIKIRJASTA!' : 'TÄYDELLINEN!', '#ffe14a', 0.55, 0.7); break;
       case 'takeoff': this.puff(p.x, p.y, 6); this.hype = Math.max(this.hype, 0.5 + e.far * 0.4); break;
@@ -85,7 +88,7 @@ export class Renderer {
   }
   bubble(q, dt) { // puhekupla pään yläpuolella
     const c = this.say; c.t += dt; if (c.t > c.dur) { this.say = null; return; } if (c.t < 0) return; if (!c.loud) { c.loud = 1; this.onRant(); }
-    const { g, W, H } = this, [x, y, k] = this.proj(q.x, q.y, q.z + 2.2 * this.chars[c.i].look.height), fs = Math.max(15, k * 0.3), pop = Math.min(1, c.t / 0.12), a = Math.min(1, (c.dur - c.t) / 0.2);
+    const { g, W, H } = this, [x, y, k] = this.proj(q.x, q.y, q.z + 2.2 * this.chars[c.i].look.height), fs = Math.max(15, Math.min(k * 0.3, H * 0.055)), pop = Math.min(1, c.t / 0.12), a = Math.min(1, (c.dur - c.t) / 0.2);
     g.save(); g.font = `400 ${fs}px ${DISPLAY}`; const w = g.measureText(c.txt).width + fs * 1.1, h = fs * 1.75, bx = clamp(x, w / 2 + 8, W - w / 2 - 8), by = Math.max(H * 0.15 + h, y - fs * 0.9);
     g.globalAlpha = a; g.translate(bx, by); g.scale(0.6 + 0.4 * pop + 0.12 * Math.sin(pop * Math.PI), 0.6 + 0.4 * pop + 0.12 * Math.sin(pop * Math.PI)); g.rotate(-0.03 + 0.02 * Math.sin(c.t * 30) * Math.max(0, 1 - c.t * 2));
     const tx = clamp(x - bx, -w / 2 + fs, w / 2 - fs), tail = () => { g.beginPath(); g.roundRect(-w / 2, -h, w, h, h * 0.42); g.moveTo(tx - fs * 0.35, -2); g.lineTo(tx + fs * 0.1, fs * 0.65); g.lineTo(tx + fs * 0.4, -2); g.closePath(); };
@@ -98,7 +101,8 @@ export class Renderer {
 
   /* ---------- kuva ---------- */
   // prev/alpha: edellisen askeleen paikat, joilla liike pehmennetään näytön virkistystaajuudelle
-  draw(s, prev, al, dt, { demo = false, raw = dt } = {}) {
+  // view (demo-moodi): valmiiksi laskettu kamera { x, up, zoom, y, z, cx }; hahmojen asennot lasketaan animate-kutsulla ajassa adt
+  draw(s, prev, al, dt, { demo = false, raw = dt, view = null, adt = dt } = {}) {
     const { g, W, H } = this; this.time += dt; this.s = s;
     const L = (a, b) => a + (b - a) * al;
     const pp = s.p.map((p, i) => ({ x: L(prev.p[i][0], p.x), y: L(prev.p[i][1], p.y), z: L(prev.p[i][2], p.z) }));
@@ -117,7 +121,7 @@ export class Renderer {
     cm.up += (clamp((top - 3.35) * 0.155 * H, 0, 0.42 * H) - cm.up) * (1 - Math.exp(-dt * 7));
     cm.zoom += ((dunking ? 1.09 : 1) - cm.zoom) * (1 - Math.exp(-dt * 5));
     // peukalokikan lähikuva: kamera hyppää kaksikkoon oikeassa ajassa, vaikka peli on hidastettu
-    const tp = demo ? null : s.p.find((p) => p.state === 'thumb' && p.t < THUMB.hit + 0.24);
+    const tp = demo || view ? null : s.p.find((p) => p.state === 'thumb' && p.t < THUMB.hit + 0.24);
     cm.cine = (cm.cine || 0) + ((tp ? (tp.t < THUMB.aim ? 0.9 : 0.4) : 0) - (cm.cine || 0)) * (1 - Math.exp(-raw * 7)); if (cm.cine < 0.01) cm.cine = 0;
     if (tp) cm.duo = [tp.i, tp.on];
     const c0 = { x: cm.x, up: cm.up };
@@ -125,6 +129,10 @@ export class Renderer {
     if (cm.cine) {
       const a = pp[cm.duo[0]], v = pp[cm.duo[1]]; cm.x += ((a.x + v.x) / 2 - cm.x) * cm.cine; cm.up = 0; this.sx = this.sy = 0;
       const y = this.proj(cm.x, a.y, 1.3)[1]; cm.up = c0.up + (H * 0.52 - y - c0.up) * cm.cine;
+    }
+    if (view) { // kohde ruudun kohtaan view.cx, lähikuvassa myös pystysuunnassa keskelle
+      cm.x = view.x; cm.up = 0; this.f = 2.85 * H * view.zoom; this.sx = this.sy = 0;
+      cm.x -= (view.cx - W / 2) / this.proj(0, view.y, 1)[2]; cm.up = view.zoom > 1.2 ? H * 0.5 - this.proj(0, view.y, view.z)[1] : view.up * H;
     }
     this.shake = Math.max(0, this.shake - dt * 1.7); const sh = this.shake * this.shake * H * 0.07;
     this.sx = Math.sin(this.time * 71) * sh; this.sy = Math.cos(this.time * 83) * sh;
@@ -136,27 +144,28 @@ export class Renderer {
     // varjot ja merkit
     for (const p of s.p) this.shadow(pp[p.i], p.state === 'fallen' ? 0.8 : 0.46);
     this.shadow(b, 0.17);
-    if (!demo) this.marks(s, pp);
+    if (!demo && !view) this.marks(s, pp);
 
     this.particles(dt, true); // liekit pelaajien taakse
     // piirtojärjestys syvyyden mukaan
     const items = [];
     const duo = cm.cine ? cm.duo : [];
-    for (const p of s.p) if (!duo.includes(p.i)) items.push([p.state === 'hang' || p.state === 'dunk' || (p.state === 'layup' && p.moves?.finish === 'tentacle') ? 3.5 : pp[p.i].y, () => this.player(s, p, pp[p.i], dt)]);
+    for (const p of s.p) if (!duo.includes(p.i)) items.push([p.state === 'hang' || p.state === 'dunk' || (p.state === 'layup' && p.moves?.finish === 'tentacle') ? 3.5 : pp[p.i].y, () => this.player(s, p, pp[p.i], dt, adt)]);
     for (const sd of [-1, 1]) items.push([4.45, () => this.hoopBack(sd)], [3.62, () => this.hoopFront(sd)]);
     if (!o) items.push([s.ball.state === 'dead' && b.z > 2 ? 4 : b.y, () => this.freeBall(s, b)]);
     items.sort((a, c) => c[0] - a[0]); for (const it of items) it[1]();
     if (cm.cine) { // muu kenttä himmenee, kaksikko päällimmäiseksi
       g.fillStyle = `rgba(8,14,18,${0.55 * cm.cine})`; g.fillRect(0, 0, W, H);
-      for (const i of [duo[1], duo[0]]) this.player(s, s.p[i], pp[i], dt);
+      for (const i of [duo[1], duo[0]]) this.player(s, s.p[i], pp[i], dt, adt);
       if (!o) this.freeBall(s, b);
       this.burst(s.p[duo[0]], pp[duo[0]]);
     }
 
+    if (view) for (const p of s.p) if (p.state === 'thumb') this.burst(p, pp[p.i]);
     this.particles(dt, false);
     for (const k of [1, -1]) { this.net[k] = Math.max(0, this.net[k] - dt * 1.8); this.rim[k] = Math.max(0, this.rim[k] - dt * 2.2); }
     if (this.flash > 0) { g.fillStyle = `rgba(255,250,235,${this.flash * 0.5})`; g.fillRect(0, 0, W, H); this.flash = Math.max(0, this.flash - dt * 3); }
-    if (!demo && !cm.cine) this.pointers(s, pp);
+    if (!demo && !view && !cm.cine) this.pointers(s, pp);
     if (this.say && !cm.cine) { if (demo) this.say = null; else this.bubble(pp[this.say.i], raw); }
     cm.x = c0.x; cm.up = c0.up;
   }
@@ -277,8 +286,8 @@ export class Renderer {
     }
   }
 
-  player(s, p, q, dt) {
-    const { g } = this, an = this.an[p.i], b = s.ball, has = b.owner === p.i, team = this.teams[p.team], ch = this.chars[p.i];
+  animate(s, p, dt) { // hahmon asento seuraavaan hetkeen; palauttaa, missä pallo on kädessä
+    const an = this.an[p.i], b = s.ball, has = b.owner === p.i, ch = this.chars[p.i];
     const v = hyp(p.vx, p.vy); an.speed += (v - an.speed) * Math.min(1, dt * 14); an.time += dt; an.phase = (an.phase + v * dt * 2.15 * (p.vx * p.face < -0.5 ? -1 : 1) + TAU) % TAU;
     an.has = has; an.def = !has && s.poss !== p.team && s.phase === 'live';
     an.cheer = (s.phase === 'score' && s.inTeam !== p.team && s.phaseT > 0.4 && v < 2) || (s.phase === 'over' && (s.score[p.team] > s.score[1 - p.team])) ? 1 + (p.i % 2) : 0;
@@ -301,7 +310,10 @@ export class Renderer {
     const sq = T.sq, rot = T.rot;
     blend(an.P, T, 1 - Math.exp(-dt * (p.state === 'thumb' || p.state === 'poked' ? 70 : fastPose ? 26 : an.speed > 0.8 && p.state === 'move' ? 30 : 15)));
     an.P.sq = sq; if (p.state === 'dunk') an.P.rot = rot;
-
+    return ball;
+  }
+  player(s, p, q, dt, adt = dt) {
+    const { g } = this, an = this.an[p.i], b = s.ball, has = b.owner === p.i, team = this.teams[p.team], ch = this.chars[p.i], ball = this.animate(s, p, adt);
     const [x, y, k] = this.proj(q.x, q.y, q.z);
     if (x < -k * 2 || x > this.W + k * 2) return;
     if (p.fire && Math.random() < dt * 50) this.flame(q, 0.5 + Math.random() * 1.4);
@@ -400,12 +412,15 @@ export class Renderer {
     const sc = Math.max(0, Math.ceil(s.shotClock)), low = sc <= 5 && s.phase === 'live';
     g.fillStyle = low ? '#d8232a' : INK; g.textAlign = 'center'; g.font = `400 ${21 * u}px ${DISPLAY}`; g.fillText(sc, cx, y + 15 * u);
     g.font = `700 ${13.5 * u}px ${TEXT}`; g.fillStyle = '#6b5545'; g.fillText(TUNE.winScore + ' voittaa', cx, y + 34 * u);
-    // huudot
+    this.shouts(dt, cx);
+  }
+  shouts(dt, cx, at = 0.3, size = 1) { // huudot
+    const { g, W, H } = this, u = Math.min(H / 390, W / 760) * size; g.textBaseline = 'middle'; g.lineJoin = 'round';
     for (const c of this.calls) {
       if (c.delay > 0) { c.delay -= dt; continue; } c.t += dt; if (c.t > c.dur) continue;
       const inn = Math.min(1, c.t / 0.13), out = Math.min(1, (c.dur - c.t) / 0.2), k = inn < 1 ? 2.2 - 1.2 * inn : 1 + 0.03 * Math.sin(c.t * 20) * (1 - c.t);
       let fs = 62 * u * c.size; g.font = `400 ${fs}px ${DISPLAY}`; let tw = g.measureText(c.txt).width; if (c.alt && tw > W * 1.1) { c.txt = c.alt; c.alt = null; tw = g.measureText(c.txt).width; } if (tw > W * 0.86) fs *= W * 0.86 / tw;
-      g.save(); g.globalAlpha = Math.min(inn, out); g.translate(cx, H * (c.low ? 0.86 : 0.3)); g.transform(k, -0.05 * k, -0.12 * k, k, 0, 0); g.font = `400 ${fs}px ${DISPLAY}`; g.textAlign = 'center';
+      g.save(); g.globalAlpha = Math.min(inn, out); g.translate(cx, H * (c.low ? 0.86 : at)); g.transform(k, -0.05 * k, -0.12 * k, k, 0, 0); g.font = `400 ${fs}px ${DISPLAY}`; g.textAlign = 'center';
       g.fillStyle = '#d8332a'; g.strokeStyle = INK; g.lineWidth = fs * 0.24; g.strokeText(c.txt, 0, fs * 0.06); g.fillText(c.txt, 0, fs * 0.07); g.fillStyle = c.col; g.fillText(c.txt, 0, 0); g.restore();
     }
     this.calls = this.calls.filter((c) => c.t < c.dur);

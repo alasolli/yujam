@@ -6,6 +6,7 @@ import { Renderer, TEXT } from './render.js';
 import { drawCharacter, pose, poseFor, blend } from './rig.js';
 import { Input } from './input.js';
 import * as au from './audio.js';
+import { Demo, clipsFor } from './demo.js';
 
 const $ = (id) => document.getElementById(id), stage = $('stage');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('yujam.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('yujam.' + k, JSON.stringify(v)); } catch {} } };
@@ -59,7 +60,7 @@ function show(id) { for (const e of document.querySelectorAll('.scr')) e.hidden 
 
 const HIT = { bump: [0.05, 25], shove: [0.06, 25], block: [0.07, 30], poster: [0.05, 20], steal: [0.03, 15], thumb: [0.12, 60] };
 // Peukalokikan hidastus: peukalo nousee pystyyn (noin 1,1 s), tökkäys on hyvin hidas (noin 1,5 s) ja pomppu vähän nopeampi. Säätö "Hidastukset" vaikuttaa tähänkin.
-const thumbDt = (dt, raw) => { const p = mode !== 'menu' && S.p.find((q) => q.state === 'thumb' && q.t < THUMB.hit + 0.24); return p ? dt + (Math.min(dt, raw * (p.t < THUMB.aim ? 0.18 : p.t < THUMB.hit ? 0.08 : 0.42)) - dt) * Math.min(1, TUNE.slowmo) : dt; };
+const thumbDt = (dt, raw, s = S) => { const p = mode !== 'menu' && s.p.find((q) => q.state === 'thumb' && q.t < THUMB.hit + 0.24); return p ? dt + (Math.min(dt, raw * (p.t < THUMB.aim ? 0.18 : p.t < THUMB.hit ? 0.08 : 0.42)) - dt) * Math.min(1, TUNE.slowmo) : dt; };
 function onEvents() {
   for (const e of S.ev) {
     R.event(e, S);
@@ -84,6 +85,7 @@ function results() {
 
 export function frame(now) {
   const raw = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (mode === 'demo') return demoFrame(raw);
   if (mode !== 'pause' && S) {
     let dt = raw * TUNE.gameSpeed * PACES[opt.pace][1];
     if (stop > 0) { stop -= raw; dt *= 0.04; } else if (slow > 0) { slow -= raw; dt *= 0.4; }
@@ -169,6 +171,64 @@ for (const b of document.querySelectorAll('.back')) b.onclick = () => { show(bac
 document.addEventListener('visibilitychange', () => { if (document.hidden) { $('pause').onclick(); au.suspend(); } else if (mode !== 'menu') au.unlock(); });
 for (const t of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(t, (e) => e.preventDefault());
 
+/* ---------- demo-moodi: liikkeiden katselu ---------- */
+const D = new Demo(R), dm = { c: PLAYERS[0].id, clip: null, speed: 1, near: true, all: false, game: false, ...store.get('demo', {}) }, SPEEDS = [[1, '100 %'], [0.5, '50 %'], [0.25, '25 %'], [0.1, '10 %']];
+let playing = true, rest = 0, clips = [], shownT = '';
+const teamsNow = () => [OUTFITS[opt.outfit], OUTFITS[opt.outfit === 'green' ? 'white' : 'green']];
+function openDemo() { au.unlock(); goFull(); mode = 'demo'; input.reset(); input.enabled = false; au.crowd(0); if (!playerById(dm.c)) dm.c = PLAYERS[0].id; show('demo'); dm.game ? demoGame() : demoClip(); }
+function demoClip(id = dm.clip) {
+  const c = playerById(dm.c); clips = clipsFor(c); const k = clips.find((q) => q.id === id) || clips[0]; dm.clip = k.id; dm.game = false;
+  D.clip(c, k, teamsNow()); rest = 0; playing = true; demoUi();
+}
+function demoGame(four = opt.four) { dm.game = true; const f = D.focus; D.game(four, teamsNow(), Date.now() | 0); D.focus = f; rest = 0; playing = true; demoUi(); }
+function demoUi() {
+  store.set('demo', dm); D.near = dm.near; const c = playerById(dm.c), el = $('dlist'), top = el.scrollTop, item = (id, on, name, own) => `<button data-id="${id}" aria-pressed="${on}"${own ? ' class="own"' : ''}>${name}</button>`;
+  $('demo').classList.toggle('game', dm.game); $('demo').classList.toggle('slim', W < 700); $('dname').textContent = c.name;
+  el.innerHTML = dm.game ? D.match[0].map((id, i) => item(i, D.focus === i, playerById(id).name)).join('') + item('new', false, 'Arvo pelaajat') : clips.map((q) => item(q.id, q.id === dm.clip, q.name, q.own)).join('');
+  el.scrollTop = top; const on = el.querySelector('[aria-pressed=true]'); if (on && (on.offsetTop < el.scrollTop || on.offsetTop + on.offsetHeight > el.scrollTop + el.clientHeight)) el.scrollTop = on.offsetTop - 8;
+  $('dmoves').setAttribute('aria-pressed', !dm.game); $('dmatch').setAttribute('aria-pressed', dm.game); $('dall').setAttribute('aria-pressed', dm.all);
+  $('dspeed').innerHTML = SPEEDS.map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === dm.speed}">${n}</button>`).join('');
+  $('dview').textContent = dm.near ? 'Koko kenttä' : 'Lähikuva'; demoPlay(playing);
+}
+function demoPlay(on) { playing = on; $('dplay').classList.toggle('on', on); $('dplay').setAttribute('aria-label', on ? 'Pysäytä' : 'Toista'); }
+function demoWho(d) { const i = PLAYERS.findIndex((p) => p.id === dm.c); dm.c = PLAYERS[(i + d + PLAYERS.length) % PLAYERS.length].id; $('dlist').scrollTop = 0; }
+function demoNext() { // kaikki putkeen: hahmon liikkeet järjestyksessä, sitten seuraava hahmo
+  if (!dm.all) { D.seek(1); return; }
+  const i = clips.findIndex((q) => q.id === dm.clip) + 1; if (i < clips.length) demoClip(clips[i].id); else { demoWho(1); demoClip(clipsFor(playerById(dm.c))[0].id); }
+}
+function demoFrame(raw) {
+  let dt = 0;
+  if (playing && rest > 0) { if ((rest -= raw) <= 0) demoNext(); } // pieni hengähdys ennen uusintaa
+  else if (playing) {
+    dt = thumbDt(raw * TUNE.gameSpeed * PACES[opt.pace][1] * dm.speed, raw, D.S);
+    const more = D.play(dt, (f) => { if (dm.speed < 0.5) return; if (f.drib) au.play('dribble'); if (f.rant) au.play('rant'); for (const e of f.s.ev) au.play(e.type === 'score' && e.kind === 'dunk' ? 'dunk' : e.type, e); });
+    if (!more) rest = 0.6; else if (dm.game && D.S.phase === 'over' && D.S.phaseT === 0 && D.pos >= D.length - 1 && (endT -= raw) <= 0) { endT = 1.8; demoGame(D.match[0]); }
+  }
+  const L = $('dlist').offsetLeft + $('dlist').offsetWidth, cx = (L + W) / 2; D.draw(dt, raw, cx); R.shouts(playing ? raw : 0, dm.near ? cx : W / 2, dm.near ? 0.24 : 0.3, dm.near ? 0.55 : 0.8);
+  $('dfill').style.width = (D.pos - 1) / Math.max(1, D.length - 1) * 100 + '%';
+  const t = dm.game ? D.S.score.join(' – ') : ((D.pos - 1) / 60).toFixed(2).replace('.', ',') + ' s'; if (t !== shownT) $('dtime').textContent = shownT = t;
+}
+const tap = (id, f) => { $(id).onclick = (e) => { au.unlock(); f(e.target.closest('button')); document.activeElement?.blur?.(); }; };
+const demoStep = (d) => { demoPlay(false); rest = 0; D.seek(Math.round(D.pos) + d); };
+tap('demoBtn', openDemo); tap('dback', demo); tap('dprev', () => { demoWho(-1); demoClip(); }); tap('dnext', () => { demoWho(1); demoClip(); });
+tap('dmoves', () => demoClip()); tap('dmatch', () => demoGame());
+tap('dall', () => { dm.all = !dm.all; demoUi(); }); tap('dview', () => { dm.near = !dm.near; demoUi(); });
+tap('dspeed', (b) => { if (b) { dm.speed = +b.dataset.v; demoUi(); } });
+tap('dlist', (b) => { if (!b) return; if (!dm.game) demoClip(b.dataset.id); else if (b.dataset.id === 'new') demoGame(shuffled().slice(0, 4)); else { D.focus = +b.dataset.id; dm.near = true; demoUi(); } });
+const demoToggle = () => { if (!playing && !dm.game && D.pos >= D.length) { rest = 0; D.seek(1); } demoPlay(!playing); };
+tap('dplay', demoToggle); $('c').addEventListener('click', () => { if (mode === 'demo') demoToggle(); });
+for (const [id, d] of [['dstepB', -1], ['dstepF', 1]]) { // yksi kuva kerrallaan, pohjassa pitäminen kelaa
+  let h; const end = () => { clearTimeout(h); h = 0; }; $(id).addEventListener('pointerdown', () => { end(); demoStep(d); const go = () => { demoStep(d); h = setTimeout(go, 50); }; h = setTimeout(go, 350); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(t, end);
+  $(id).onclick = (e) => { if (!e.detail) demoStep(d); };
+}
+{ // aikajana: sormella mihin kohtaan tahansa, myös kun ruutu on käännetty
+  const el = $('dbar'); let on = false; const at = (e) => { const r = el.getBoundingClientRect(), u = rot ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width; demoPlay(false); rest = 0; D.seek(1 + Math.min(1, Math.max(0, u)) * (D.length - 1)); };
+  el.addEventListener('pointerdown', (e) => { on = true; try { el.setPointerCapture(e.pointerId); } catch {} at(e); }); el.addEventListener('pointermove', (e) => on && at(e));
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => { on = false; });
+}
+addEventListener('keydown', (e) => { if (mode !== 'demo') return; const f = { Space: demoToggle, ArrowLeft: () => demoStep(-1), ArrowRight: () => demoStep(1), Escape: demo }[e.code]; if (f) { e.preventDefault(); f(); } });
+
 /* ---------- tuntuman säädöt ---------- */
 const fmt = (v) => String(+(+v).toFixed(2)).replace('.', ',');
 function knobs() {
@@ -190,7 +250,7 @@ if (!framed && 'serviceWorker' in navigator) navigator.serviceWorker.register('s
 
 /* ---------- käynnistys; kesken oleva peli säilyy, kun uusi versio latautuu ---------- */
 au.snd.on = opt.sound;
-export const dbg = { get S() { return S; }, R, input, start, get mode() { return mode; }, setup, TUNE };
+export const dbg = { get S() { return S; }, R, input, start, D, get mode() { return mode; }, setup, TUNE };
 if (new URLSearchParams(location.search).has('dbg')) window.dbg = dbg;
 function boot(d) {
   layout(); mark(); document.fonts?.ready.then(() => mark());

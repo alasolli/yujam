@@ -51,6 +51,18 @@ h1,h2{font:400 44px/1 "Bowlby One",Impact,sans-serif;margin:0;color:var(--cream)
 .kn{display:flex;align-items:center;gap:8px}.kn span{flex:1}.kn output{width:46px;text-align:center;font-weight:700}.kn button{width:44px;padding:0;font-size:24px}.kn .wide{width:142px;font-size:17px}.kn.ch output{color:var(--sun)}
 table{border-collapse:collapse;font-size:17px}td,th{padding:4px 12px;text-align:center;font-weight:600}td:first-child{text-align:left}th{color:#cdbfa6}td i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:8px}
 .btns{display:flex;gap:10px;align-items:center}
+#demo{zoom:1;display:block;background:none;padding:0;pointer-events:none}#demo button,#dbar,#dlist{pointer-events:auto}
+#demo button{font-size:16px;min-height:40px;padding:0 11px;white-space:nowrap}#demo .dk,#dlist button{background:rgba(27,19,16,.78);color:var(--cream)}
+.dtop,.dbot{position:absolute;left:calc(10px + var(--sl));right:calc(10px + var(--sr));display:flex;align-items:center;gap:7px}.dtop{top:calc(8px + var(--st))}.dbot{bottom:calc(8px + var(--sb));padding:5px;border-radius:12px;background:rgba(27,19,16,.72)}
+.dwho{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px}.dwho b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:9px 14px;border-radius:10px;font-size:19px;background:var(--cream);color:var(--ink)}#demo .dwho button{width:44px;padding:0;font-size:24px}.game .dwho{visibility:hidden}.game #dall{display:none}
+.dseg{display:flex;border-radius:10px;overflow:hidden;background:rgba(27,19,16,.78)}#demo .dseg button{background:none;color:var(--cream);border-radius:0}#demo .dseg [aria-pressed=true],#demo #dall[aria-pressed=true],#dlist [aria-pressed=true]{background:var(--sun);color:var(--ink)}#demo #dspeed button{padding:0 8px}
+#dlist{position:absolute;left:calc(10px + var(--sl));top:calc(56px + var(--st));bottom:calc(68px + var(--sb));width:178px;display:flex;flex-direction:column;gap:5px;overflow-y:auto;touch-action:pan-x pan-y;scrollbar-width:none}#dlist::-webkit-scrollbar{display:none}
+#demo #dlist button{flex:none;text-align:left;overflow:hidden;text-overflow:ellipsis}#demo #dlist .own{box-shadow:inset 5px 0 0 var(--red);padding-left:15px}
+#demo .dbot button{min-height:42px}#demo #dplay{width:50px;padding:0;position:relative;background:var(--red)}#dplay::before{content:"";position:absolute;left:18px;top:12px;border:solid transparent;border-width:9px 0 9px 16px;border-left-color:#fff}#dplay.on::before{left:17px;top:13px;width:16px;height:16px;box-sizing:border-box;border:solid #fff;border-width:0 5px}
+#demo .ds{width:42px;padding:0;font-size:20px}#dbar{flex:1;min-width:50px;margin:0 9px;height:42px;display:flex;align-items:center;cursor:pointer;touch-action:none}#dbar i{display:block;width:100%;height:10px;border-radius:5px;background:rgba(255,246,226,.28)}#dfill{display:block;height:10px;border-radius:5px;background:var(--sun);position:relative}#dfill::after{content:"";position:absolute;right:-9px;top:-5px;width:20px;height:20px;border-radius:50%;background:var(--cream)}
+#dtime{width:54px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums}
+#demo.slim .ds{width:34px}#demo.slim #dspeed button{padding:0 6px;font-size:14px}#demo.slim #dtime{width:46px;font-size:15px}#demo.slim #dview{padding:0 8px;font-size:14px}#demo.slim #dlist{width:160px}#dspeed{flex:none}
+#menu>.row:first-child{gap:7px}#menu>.row:first-child h1{font-size:33px}#menu>.row:first-child button{padding:0 9px}#menu>.row:first-child>div{gap:6px}#menu>.row:first-child #level{gap:0}#menu .row .pace{min-width:0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0;max-width:760px;font-size:18px}.app .inst{display:none}dt{color:var(--sun);font-weight:700}dd{margin:0}
 
 </style>
@@ -61,9 +73,14 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0;max-width:7
 <canvas id="c"></canvas>
 <button id="pause" aria-label="Tauko" hidden></button>
 <section class="scr" id="menu">
-  <div class="row"><h1>YU JAM <small>-59</small></h1><div id="level"><button data-v="0">Helppo</button><button data-v="1">Normaali</button><button data-v="2">Vaikea</button></div><div><button class="ghost pace"></button><button class="ghost toHelp" data-b="menu">Ohjeet</button><button class="ghost toTune" data-b="menu">Säädöt</button></div></div>
+  <div class="row"><h1>YU JAM <small>-59</small></h1><div id="level"><button data-v="0">Helppo</button><button data-v="1">Normaali</button><button data-v="2">Vaikea</button></div><div><button class="ghost" id="demoBtn">Demo</button><button class="ghost pace"></button><button class="ghost toHelp" data-b="menu">Ohjeet</button><button class="ghost toTune" data-b="menu">Säädöt</button></div></div>
   <div id="roster"></div>
   <div class="row bar"><div class="side me"><small>Sinun joukkueesi</small><button class="slot"></button><button class="slot"></button></div><div class="mid"><button class="ghost" id="swap">Vaihda asut</button><button class="ghost" id="dice">Arvo vastus</button></div><div class="side foe"><small>Vastustajat</small><button class="slot"></button><button class="slot"></button></div><div id="stats"></div><button class="go" id="play">PELAA</button></div>
+</section>
+<section class="scr" id="demo" hidden>
+  <div class="dtop"><button class="dk" id="dback">Valikko</button><div class="dwho"><button class="dk" id="dprev" aria-label="Edellinen hahmo">‹</button><b id="dname"></b><button class="dk" id="dnext" aria-label="Seuraava hahmo">›</button></div><button class="dk" id="dall">Kaikki putkeen</button><div class="dseg"><button id="dmoves">Liikkeet</button><button id="dmatch">Ottelu</button></div></div>
+  <div id="dlist"></div>
+  <div class="dbot"><button id="dplay"></button><button class="dk ds" id="dstepB" aria-label="Kuva taaksepäin">‹</button><button class="dk ds" id="dstepF" aria-label="Kuva eteenpäin">›</button><div class="dseg" id="dspeed"></div><div id="dbar"><i><span id="dfill"></span></i></div><span id="dtime"></span><button class="dk" id="dview"></button></div>
 </section>
 <section class="scr" id="paused" hidden><h2>TAUKO</h2><div class="btns"><button class="go" id="resume">JATKA</button><button class="pace"></button><button class="toTune" data-b="paused">Säädöt</button><button class="toHelp" data-b="paused">Ohjeet</button><button class="ghost" id="quit">Lopeta peli</button></div></section>
 <section class="scr" id="tune" hidden><div class="row" style="max-width:820px"><h2>SÄÄDÖT</h2><div><button class="ghost" id="reset">Palauta</button><button class="ghost" id="copy">Kopioi säädöt</button><button class="back">Valmis</button></div></div><div id="knobs"></div></section>
@@ -75,6 +92,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0;max-width:7
 <dt>Pyöri</dt><dd>Väistää riistot ja tönäisyt.</dd>
 <dt>Puolustus</dt><dd>Hyppää torjumaan, riistä läheltä tai tönäise turbolla. Vaihda siirtää ohjauksen kaverille.</dd>
 <dt>Tuli</dt><dd>Kolme koria putkeen samalla pelaajalla sytyttää hänet, kunnes vastustaja tekee korin.</dd>
+<dt>Demo</dt><dd>Katsele hahmojen liikkeitä yksi kerrallaan tai kahden tietokonejoukkueen ottelua. Voit hidastaa, pysäyttää ja kelata.</dd>
 <dt class="inst">Koko ruutu</dt><dd class="inst">Avaa selaimen jakovalikko tai valikko ja lisää peli kotinäytölle.</dd></dl><button class="back">Selvä</button></section>
 <section class="scr" id="over" hidden><h1 id="resT"></h1><h2 id="resS" style="font-size:22px"></h2><table id="resB"></table><div class="btns"><button class="go" id="next"></button><button class="ghost" id="toMenu">Valikkoon</button></div></section>
 </div>

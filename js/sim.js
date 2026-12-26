@@ -28,6 +28,8 @@ export const BRAKE = { T: 0.34, v: 2.4, keep: 0.89 }; // jarrutus juoksusta enne
 export const BARGE = { v: 4.2, cd: 7, show: 0.4, keep: 0.86 }; // puskeminen: vähimmäisvauhti, tauko, kuinka pitkään olkapää näkyy, kuinka paljon vauhtia jää
 export const MEGA = ['cannon', 'legs', 'twister', 'flip']; // tykkidonkit: ladattu suora käsi, pallo jalkojen välistä, kaksi kierrosta, voltti
 const MEGA_RISK = 0.26; // pitkä lento antaa torjujalle aikaa
+// Vaihdot (vain kun pelissä on kaksi täyttä joukkuetta): korin tehneestä joukkueesta vaihtuvat molemmat
+export const SUBS = { at: 0.45, max: 2.6, bench: 8.55, gap: 0.78, first: 1.0, jog: 4.6, fire: 2 }; // vaihdon hetki korista, viimeistään, penkin paikka y-akselilla, istumaväli, ensimmäinen paikka keskiviivasta, hölkkävauhti, monesta omasta korista putkeen syttyy (vuorossa ehtii tehdä vain yhden, joten putki ja tuli säilyvät penkillä)
 const mega = (p) => p.moves?.dunk === 'mega';
 const BG = 14; // pallon painovoima
 
@@ -82,7 +84,16 @@ export function nearestOpp(s, p) {
   return { p: b, d: bd };
 }
 
-export function newGame({ stats, moves = [], seed = 1, human = 0, level = 1 }) {
+const BOX = () => ({ pts: 0, dunk: 0, three: 0, blk: 0, stl: 0, shove: 0, fga: 0, fgm: 0 });
+const newPlayer = (i, st, moves) => ({
+  i, team: i >> 1, st, moves: { ...moves }, trickCd: 0, mom: 0, seal: 0, bumpCd: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: 1,
+  state: 'move', t: 0, turbo: 1, tired: 0, cd: 0, grace: 0, streak: 0, fire: 0, fireN: 0,
+  held: {}, buf: { shoot: 0, pass: 0, special: 0 }, ai: { think: 0, tx: 0, ty: 4, spot: 0, rel: 0, react: 0 },
+  box: BOX(),
+});
+// teams = [[numerot], [numerot]]: ketkä stats- ja moves-listojen pelaajista kuuluvat kumpaankin joukkueeseen. Kaksi ensimmäistä aloittaa, muut istuvat penkillä.
+// Ilman teams-listaa kentällä ovat koko ajan samat neljä
+export function newGame({ stats, moves = [], teams = null, seed = 1, human = 0, level = 1 }) {
   const s = {
     seed, t: 0, flip: 1, human, level, ctrl: 0,
     phase: 'tip', phaseT: 0, shotClock: TUNE.shotClock,
@@ -90,12 +101,11 @@ export function newGame({ stats, moves = [], seed = 1, human = 0, level = 1 }) {
     ball: { state: 'loose', owner: -1, x: 0, y: 4, z: 1.6, vx: 0, vy: 0, vz: 9.2, age: 0 },
     p: [], ev: [],
   };
-  for (let i = 0; i < 4; i++) s.p.push({
-    i, team: i >> 1, st: stats[i], moves: { ...moves[i] }, trickCd: 0, mom: 0, seal: 0, bumpCd: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: 1,
-    state: 'move', t: 0, turbo: 1, tired: 0, cd: 0, grace: 0, streak: 0, fire: 0, fireN: 0,
-    held: {}, buf: { shoot: 0, pass: 0, special: 0 }, ai: { think: 0, tx: 0, ty: 4, spot: 0, rel: 0, react: 0 },
-    box: { pts: 0, dunk: 0, three: 0, blk: 0, stl: 0, shove: 0, fga: 0, fgm: 0 },
-  });
+  for (let i = 0; i < 4; i++) { const k = teams ? teams[i >> 1][i & 1] : i; s.p.push(newPlayer(i, stats[k], moves[k])); if (teams) Object.assign(s.p[i], { k, since: i & 1 }); }
+  if (teams) { // cast = kaikki pelaajat, bench = vaihtojono, out = hölkkäävät penkille
+    s.cast = stats.map((st, k) => ({ st, moves: { ...moves[k] }, seen: 0, box: BOX(), streak: 0 })); s.shift = 2; s.out = [];
+    s.bench = teams.map((t) => t.slice(2)); for (const p of s.p) s.cast[p.k].seen = 1;
+  }
   place(s, [[-0.8, 4], [-4, 2.2], [0.8, 4], [4, 5.8]]);
   return s;
 }
@@ -242,7 +252,7 @@ function shotChance(s, p, d, q, layup) {
   if (p.fire) c += 0.3;
   if (isMad(s, p)) c -= MAD.shot;
   c += clamp((s.score[1 - p.team] - s.score[p.team]) * 0.015, -0.07, 0.07); // tasoittaa karkaavia pelejä
-  if (s.human >= 0 && p.team !== s.human) c += [-0.12, -0.03, 0.05][s.level];
+  if (s.human >= 0 && p.team !== s.human) c += [-0.16, -0.03, 0.05][s.level]; // Helppo: aloittelija voittaa noin kaksi kolmesta
   return clamp(c + TUNE.shotBonus, 0.02, p.fire ? 0.99 : 0.96);
 }
 function release(s, p, q, layup) {
@@ -435,18 +445,56 @@ function score(s, p, pts, kind, three) {
   for (const o of s.p) if (o.team !== p.team && o.fire) { o.fire = 0; o.streak = 0; emit(s, 'fireout', { i: o.i }); }
   p.streak++;
   let hot = '';
-  if (!p.fire && p.streak === 2) hot = 'warm';
-  if (!p.fire && p.streak >= 3) { p.fire = 1; p.fireN = 0; p.turbo = 1; hot = 'fire'; }
+  const need = s.bench ? SUBS.fire : 3;
+  if (!p.fire && p.streak === need - 1 && need > 2) hot = 'warm';
+  if (!p.fire && p.streak >= need) { p.fire = 1; p.fireN = 0; p.turbo = 1; hot = 'fire'; }
   else if (p.fire && ++p.fireN >= 5) { p.fire = 0; p.streak = 0; emit(s, 'fireout', { i: p.i }); }
   s.phase = 'score'; s.phaseT = 0;
   s.inTeam = 1 - p.team;
   s.poss = s.inTeam; s.lastTeam = -1;
   let inb = closestOf(s, s.inTeam, hoopX(s, p.team), C.hoopY);
-  if (s.inTeam === s.human && inb === s.ctrl) inb = mateOf(inb);
+  if (!s.bench && s.inTeam === s.human && inb === s.ctrl) inb = mateOf(inb);
   s.inb = inb;
+  if (s.bench) planSubs(s);
   emit(s, 'score', { i: p.i, team: p.team, pts, three, kind, hot, d: s.ball.d, q: s.ball.q, far: p.dk?.far, dk: p.dk?.kind, alley: kind === 'dunk' && p.dk?.alley });
   if (s.score[p.team] >= TUNE.winScore) { s.won = true; emit(s, 'buzzer'); } else if (!was && matchPoint(s, p.team)) emit(s, 'match', { team: p.team });
 }
+
+/* ---------- vaihdot ---------- */
+export const seatX = (s, team, n) => -sideOf(s, team) * (SUBS.first + n * Math.min(SUBS.gap, 5.2 / Math.max(1, s.bench[team].length)));
+// Korin tehneestä joukkueesta vaihtuvat aina molemmat, toinen joukkue jatkaa samoilla. Penkin ollessa vajaa vaihtuu pisimpään pelannut.
+function planSubs(s) {
+  const t = 1 - s.inTeam, old = [s.p[t * 2], s.p[t * 2 + 1]].sort((a, b) => a.since - b.since); s.subN = 0;
+  s.subs = s.score[t] < TUNE.winScore ? old.slice(0, s.bench[t].length).map((p) => p.i) : [];
+}
+function trySubs(s, force) {
+  s.subs = s.subs.filter((i) => {
+    const p = s.p[i]; if (!force && (s.phaseT < SUBS.at || p.state !== 'move' || p.z > 0)) return true;
+    swapIn(s, p); return false;
+  });
+}
+function swapIn(s, p) {
+  const t = p.team, q = s.bench[t], fam = s.subN && s.cast[s.p[mateOf(p.i)].k].moves.kin, kin = fam ? q.findIndex((j) => s.cast[j].moves.kin === fam) : -1; // sukulaiset kentälle samalla
+  const k = q.splice(Math.max(0, kin), 1)[0], off = p.k, c = s.cast[off], n = s.cast[k];
+  Object.assign(c, { box: p.box, streak: p.streak, fire: p.fire, fireN: p.fireN, trickAt: s.t + p.trickCd, madCd: p.madCd, lastDk: p.lastDk });
+  q.push(off);
+  s.out.push({ k: off, team: t, x: p.x, y: p.y, vx: p.vx, vy: p.vy, t: 0, i: p.i });
+  const now = newPlayer(p.i, n.st, n.moves), me = t === s.human, held = s.p[s.ctrl].held;
+  Object.assign(now, { k, since: s.shift++, box: n.box, streak: n.streak, fire: n.fire || 0, fireN: n.fireN || 0, trickCd: Math.max(0, (n.trickAt || 0) - s.t), madCd: n.madCd, lastDk: n.lastDk, x: seatX(s, t, s.subN), y: SUBS.bench, entry: 1, face: Math.sign(s.ball.x - seatX(s, t, s.subN)) || 1 });
+  n.seen = 1; s.p[p.i] = now;
+  if (me && !s.subN++) { s.ctrl = p.i; now.held = { ...held }; } else if (!me) s.subN++; // ihminen saa ensimmäisenä kentälle tulevan
+  emit(s, 'sub', { i: p.i, k, off });
+}
+function stepOut(s) { // väsynyt hölkkää ensin sivurajan taakse ja sitten seinän viertä paikalleen
+  s.out = s.out.filter((o) => {
+    const j = s.bench[o.team].indexOf(o.k); if (j < 0) return false;
+    const tx = seatX(s, o.team, j), dx = tx - o.x, dy = SUBS.bench - o.y, near = Math.abs(dx) < 0.12 && Math.abs(dy) < 0.12; o.t += DT;
+    if (near) { emit(s, 'seated', { k: o.k, team: o.team }); return false; }
+    const v = SUBS.jog * Math.min(1, 0.35 + o.t), vy = clamp(dy * 4, -v, v) * 0.8, vx = clamp(dx * 5, -v, v) * (dy > 1.2 ? 0.6 : 1);
+    o.vx += (vx - o.vx) * 0.15; o.vy += (vy - o.vy) * 0.15; o.x += o.vx * DT; o.y += o.vy * DT; return true;
+  });
+}
+export const boxes = (s) => s.cast.map((c, k) => s.p.find((p) => p.k === k)?.box || c.box); // kaikkien pelaajien tilastot
 
 /* ---------- pelaajat ---------- */
 function stepPlayer(s, p, inp) {
@@ -553,7 +601,8 @@ function stepPlayer(s, p, inp) {
       const G = planted(p) ? PLANT : heaves(p) ? PUSH : null, tip = !!G, ta = apexT(p), late = toes(p) ? p.t > ta * 1.75 : tip ? p.t > G.end : p.vz < 0 && p.z < 0.28;
       if (toes(p)) { ctl = 0; p.vx *= 0.8; p.vy *= 0.8; }
       if (tip) { const k = p.t < 0 ? BRAKE.keep : 0.86; p.vx *= k; p.vy *= k; }
-      if ((!inp.shoot && p.t > 0.13) || late) {
+      const min = s.level === 0 && p.team === s.human ? Math.max(0.13, ta - 0.04) : 0.13; // Helppo: lyhytkin napautus lähtee hyvällä hetkellä
+      if ((!inp.shoot && p.t > min) || late) {
         const e = p.t - ta, w = p.moves?.shot === 'brow' ? 1.35 : 1; // puhdas tekniikka antaa ajoitukselle väljyyttä
         release(s, p, clamp(1 - (tip ? Math.max(0, Math.abs(e) - G.flat) : Math.abs(e + 0.01)) / ((e < 0 ? 0.3 : 0.26) * w), 0, 1), false);
       }
@@ -619,12 +668,13 @@ function stepPlayer(s, p, inp) {
   // puolustaja katsoo palloa kun seisoo
   if (!moving && !has && p.state === 'move' && Math.abs(b.x - p.x) > 0.4) p.face = Math.sign(b.x - p.x);
   if (!moving && has && p.state === 'move') p.face = sideOf(s, p.team);
+  if (p.entry) { p.vy = -5.5; if (p.y < 7.6) p.entry = 0; } // juoksee penkiltä kentälle
   p.x += p.vx * DT; p.y += p.vy * DT;
   if (p.z > 0 || p.vz > 0) {
     p.vz -= TUNE.gravity * DT; p.z += p.vz * DT;
     if (p.z <= 0) { p.z = 0; p.vz = 0; emit(s, 'land', { i: p.i }); }
   }
-  p.x = clamp(p.x, -C.hl - 0.2, C.hl + 0.2); p.y = clamp(p.y, 0.15, C.d - 0.1);
+  p.x = clamp(p.x, -C.hl - 0.2, C.hl + 0.2); p.y = clamp(p.y, 0.15, p.entry ? SUBS.bench : C.d - 0.1);
 }
 
 function stepDunk(s, p) {
@@ -794,10 +844,14 @@ function touched(s) {
 
 /* ---------- askel ---------- */
 const NONE = {};
+function fetchBall(s, p) { // oma pelaaja noutaa pallon päätyrajalta itsestään, ohjaus jatkuu heti kun pallo on kädessä
+  const dx = s.ball.x - p.x, dy = s.ball.y - p.y, d = hyp(dx, dy); return d > 0.2 ? { x: dx / d, y: dy / d, turbo: s.phaseT > 0.3 && d > 1.2 } : NONE;
+}
 export function step(s, inputs) {
   s.ev.length = 0; s.t += DT;
+  if (s.out?.length) stepOut(s);
   if (s.phase === 'over') { for (const p of s.p) stepPlayer(s, p, NONE); stepBall(s); return; }
-  for (const p of s.p) stepPlayer(s, p, inputs[p.i] || NONE);
+  for (const p of s.p) stepPlayer(s, p, s.bench && s.phase === 'score' && p.i === s.inb && p.i === s.ctrl && p.team === s.human ? fetchBall(s, p) : inputs[p.i] || NONE);
   // pelaajat eivät mene toistensa läpi
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
     const a = s.p[i], c = s.p[j];
@@ -835,9 +889,13 @@ export function step(s, inputs) {
   if (s.phase === 'score') {
     s.phaseT += DT;
     if (s.won) { if (s.phaseT > 1.2) endGame(s); return; }
+    if (s.subs?.length) { trySubs(s, s.phaseT > SUBS.max - 0.3); if (s.subs.length) return; }
     const q = s.p[s.inb], b = s.ball;
+    if (s.bench && s.p.some((p) => p.entry)) return;
     if (s.phaseT > 0.55 && q.state === 'move' && ((hyp(q.x - b.x, q.y - b.y) < 0.9 && b.z < 1.9) || s.phaseT > 2.4)) {
+      const keep = s.ctrl;
       s.phase = 'live'; give(s, q); q.grace = 0.8; emit(s, 'pickup', { i: q.i }); yell(s, q.team);
+      if (s.bench && q.team !== s.human) s.ctrl = keep; // ohjaus pysyy tuoreella miehellä
     }
     return;
   }

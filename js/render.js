@@ -1,5 +1,5 @@
 // Koulun sali, kamera ja tehosteet. Lukee pelin tilaa, ei koskaan muuta sitä.
-import { C, clamp, hyp, sideOf, mateOf, apexT, THUMB, TURN, TENT, tentTip, isMad, MAD } from './sim.js';
+import { C, clamp, hyp, sideOf, mateOf, apexT, THUMB, TURN, TENT, tentTip, isMad, MAD, SUBS, seatX } from './sim.js';
 import { TUNE } from './tuning.js';
 import { drawCharacter, poseFor, pose, blend, shade } from './rig.js';
 // Kuulutukset: vain vitsit ja isot hetket. Tavalliset liikkeet ja pelitapahtumat jäävät ilman tekstiä.
@@ -20,6 +20,8 @@ const YELL_TXT = 'Kokeillaan hei\nsitä 4-1:stä!';
 // Tavallisen pelaajan kuulutukset: missä muut saavat huudon, tämä saa toteamuksen
 const PLAIN = { jump: ['PERUSKORI.', 'IHAN HYVÄ.', 'SISÄÄN MENI.'], layup: ['PERUSKORI.', 'NOIN SE MENEE.', 'IHAN OK.'], dunk: ['PERUSDONKKI.', 'YLSI RENKAASEEN.'], three: ['IHAN HYVÄ KAKKONEN.', 'KAKSI PISTETTÄ.'] };
 
+const newAn = () => ({ P: pose({}), phase: 0, drib: 0, time: Math.random() * 5, speed: 0 });
+
 export class Renderer {
   constructor(canvas) {
     this.cv = canvas; this.g = canvas.getContext('2d', { alpha: false });
@@ -27,12 +29,72 @@ export class Renderer {
     this.parts = []; this.calls = []; this.an = [0, 1, 2, 3].map(() => ({ P: pose({}), phase: 0, drib: 0, time: 0, speed: 0 }));
     this.net = { 1: 0, '-1': 0 }; this.rim = { 1: 0, '-1': 0 }; this.trail = [];
     this.wall = null; this.refl = []; this.balls = makeBall(); this.onDribble = () => {}; this.onRant = () => {}; this.say = null; this.rantN = 0;
+    this.crew([]);
   }
   resize(w, h, dpr) { this.W = w; this.H = h; this.dpr = dpr; this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr); }
 
   proj(x, y, z) {
     const dy = y + CAM.cd, dz = z - CAM.ch, zc = dy * cp - dz * sp, yc = dy * sp + dz * cp, k = this.f / zc;
     return [this.W / 2 + (x - this.cam.x) * k + this.sx, this.H * 0.455 - yc * k + this.cam.up + this.sy, k];
+  }
+
+  /* ---------- vaihtopenkki ---------- */
+  crew(cast) { this.cast = cast; this.slot = []; this.rest = []; this.fresh = null; this.five = null; this.turnK = 0; } // rest[k] = penkillä olevan asento, kuva ja paikka
+  sync(s) { // kuka on milläkin paikalla; vaihdossa asento kulkee pelaajan mukana
+    if (!s.bench) return;
+    for (const p of s.p) if (this.slot[p.i] !== p.k) {
+      const old = this.slot[p.i]; if (old != null) { const r = this.seat(old); r.an = this.an[p.i]; r.puff = 7; r.x = null; }
+      this.slot[p.i] = p.k; this.an[p.i] = this.rest[p.k]?.an || newAn(); this.chars[p.i] = this.cast[p.k]; this.names[p.i] = this.cast[p.k].name; this.refl[p.i] = null; if (this.say?.i === p.i) this.say = null;
+    }
+  }
+  seat(k) { return (this.rest[k] ||= { an: newAn(), puff: 0, x: null, up: 0 }); }
+  benchPose(s, k, j, r, team, dt) { // istuu, puuskuttaa, tuulettaa tai (jonon kaksi ensimmäistä) seisoo valmiina
+    const a = r.an, t = (a.time += dt), won = (s.phase === 'score' && s.inTeam !== team) || (s.phase === 'over' && s.score[team] > s.score[1 - team]), five = this.five && this.five.t < 0.45 && this.five.ks.includes(k), S = Math.sin(t * (r.puff > 0 ? 9 : 2.2)), ready = j < 2;
+    const base = ready ? { hy: 0.84 + 0.02 * Math.sin(t * 5), fx: 0.2, nx: -0.2, lean: 0.12, ax: 0.26, ay: 0.3, bx: 0.14, by: 0.4 } : { hy: 0.47, side: 1, fx: 0.27, nx: -0.27, lean: 0.03, ax: 0.24, ay: 0.5, bx: -0.2, by: 0.5 };
+    let T = { ...base };
+    if (r.puff > 0) Object.assign(T, { lean: base.lean + 0.16 + 0.05 * S, tilt: 0.16 + 0.05 * S, hy: base.hy + 0.012 * S }); // kyynärpäät polvilla
+    else if (won) { const w = Math.sin(t * 13 + k); Object.assign(T, { hy: base.hy + 0.03 * Math.abs(w), ax: 0.34, ay: -0.55 + 0.06 * w, bx: -0.3, by: -0.55 - 0.06 * w, open: 1, tilt: -0.1 }); }
+    if (five) { const d = this.five.ks[0] === k ? 1 : -1; Object.assign(T, d * r.face > 0 ? { ax: 0.5, ay: -0.2, open: 1 } : { bx: -0.6, by: -0.2, open: 1 }); }
+    blend(a.P, pose(T), 1 - Math.exp(-dt * 12)); a.speed = 0;
+    return r.puff > 0 ? 'yell' : won || five ? 'happy' : 'calm';
+  }
+  bench(s, dt) {
+    if (this.five) this.five.t += dt;
+    const { g } = this, away = new Set(s.out.map((o) => o.k)), [, , k0] = this.proj(0, SUBS.bench, 0), px = Math.max(20, Math.round((2.85 * this.H / 23) * this.dpr / 4) * 4), sw = 1.9, sh = 3.3, list = [];
+    for (const t of [0, 1]) {
+      const n = s.bench[t].length; if (!n) continue; const a = seatX(s, t, 0.45), b = seatX(s, t, Math.max(1.5, n - 0.5)), y = SUBS.bench + 0.12;
+      if (Math.max(this.proj(a, y, 0)[0], this.proj(b, y, 0)[0]) > 0 && Math.min(this.proj(a, y, 0)[0], this.proj(b, y, 0)[0]) < this.W) { // pitkä voimistelupenkki
+        const q = (pts, col) => { this.poly(pts); g.closePath(); g.lineWidth = k0 * 0.05; g.strokeStyle = INK; g.lineJoin = 'round'; g.stroke(); g.fillStyle = col; g.fill(); }, box = (x0, x1, z0, z1, col) => q([[x0, y - 0.18, z0], [x1, y - 0.18, z0], [x1, y - 0.18, z1], [x0, y - 0.18, z1]], col);
+        g.fillStyle = 'rgba(50,18,4,.3)'; this.poly([[a, y + 0.2, 0], [b, y + 0.2, 0], [b, y - 0.35, 0], [a, y - 0.35, 0]]); g.fill();
+        for (const u of [0.12, 0.88]) box(a + (b - a) * u - 0.09, a + (b - a) * u + 0.09, 0, 0.32, '#a86f3e');
+        q([[a, y - 0.18, 0.38], [b, y - 0.18, 0.38], [b, y + 0.2, 0.38], [a, y + 0.2, 0.38]], '#e3b06c'); box(a, b, 0.31, 0.38, '#c98842');
+      }
+      s.bench[t].forEach((k, j) => list.push([k, j, t]));
+    }
+    // joka ruudulla piirretään uudestaan vain pari penkkiläistä valmiiksi kuviksi, joten penkki on kevyt puhelimellekin
+    const seated = list.filter(([k]) => !away.has(k)), turn = this.turnK = (this.turnK + 1) % Math.max(1, seated.length);
+    seated.forEach(([k, j, t], i) => {
+      const r = this.seat(k), x = seatX(s, t, j); r.wait = (r.wait || 0) + dt; if (r.puff > 0) r.puff -= dt; r.x = r.x == null ? x : r.x + (x - r.x) * (1 - Math.exp(-dt * 6));
+      r.face = s.ball.x > r.x ? 1 : -1; const u = this.proj(r.x, SUBS.bench, 0), c = r.c; if (u[0] < -u[2] || u[0] > this.W + u[2]) return;
+      if (!c || r.px !== px || r.look !== this.cast[k] || i % 8 === turn % 8) {
+        const cv = c || document.createElement('canvas'); if (r.px !== px || !c) { cv.width = Math.ceil(sw * px); cv.height = Math.ceil(sh * px); }
+        const cg = cv.getContext('2d'), expr = this.benchPose(s, k, j, r, t, r.c ? r.wait : 1); r.wait = 0; r.c = cv; r.px = px; r.look = this.cast[k];
+        cg.setTransform(1, 0, 0, 1, 0, 0); cg.clearRect(0, 0, cv.width, cv.height); cg.setTransform(px, 0, 0, px, sw / 2 * px, (sh - 0.12) * px);
+        drawCharacter(cg, this.cast[k], this.teams[t], r.an.P, { expr, face: r.face });
+        cg.globalCompositeOperation = 'source-atop'; cg.setTransform(1, 0, 0, 1, 0, 0); cg.fillStyle = 'rgba(74,62,48,.26)'; cg.fillRect(0, 0, cv.width, cv.height); cg.globalCompositeOperation = 'source-over'; // vähän himmeämpi kuin pelaajat
+      }
+      this.shadow({ x: r.x, y: SUBS.bench, z: 0 }, 0.42); g.drawImage(r.c, u[0] - sw / 2 * u[2], u[1] - (sh - 0.12) * u[2], sw * u[2], sh * u[2]);
+      if (r.puff > 0 && Math.random() < dt * 2.2) this.breath(r.x + r.face * 0.35, SUBS.bench - 0.1, 1.15 * this.cast[k].look.height, r.face);
+    });
+  }
+  breath(x, y, z, d) { this.parts.push({ puff: 1, x, y, z, vx: d * 0.9, vy: 0, vz: 0.15, g: 0, life: 0.55, t: 0, r: 0.1, col: '#ffffff' }); }
+  runner(s, o, dt) { // väsynyt hölkkää penkille hartiat lysyssä
+    const { g } = this, r = this.seat(o.k), an = r.an, v = hyp(o.vx, o.vy), ch = this.cast[o.k], face = Math.abs(o.vx) > 0.4 ? Math.sign(o.vx) : r.face || 1; r.face = face; r.x = o.x; r.puff = 7;
+    an.time += dt; an.speed = v; an.has = an.def = false; an.cheer = 0; an.sad = an.star = false; an.rant = 0; an.phase = (an.phase + v * dt * 2.15) % TAU;
+    const T = poseFor({ state: 'move', t: 0, z: 0, vx: v, vy: 0, vz: 0, i: 0, face, moves: ch.moves, turbo: 0 }, an, s); T.lean += 0.16; T.tilt += 0.24 + 0.08 * Math.sin(an.time * 8); T.ay = 0.45; T.by = 0.5; blend(an.P, T, 1 - Math.exp(-dt * 18)); an.P.sq = 1;
+    const [x, y, k] = this.proj(o.x, o.y, 0); if (x < -k || x > this.W + k) return;
+    if (Math.random() < dt * 2.6) this.breath(o.x + face * 0.4, o.y - 0.05, 1.55 * ch.look.height, face);
+    g.save(); g.translate(x, y); g.scale(k, k); drawCharacter(g, ch, this.teams[o.team], an.P, { expr: 'yell', face }); g.restore();
   }
 
   /* ---------- tapahtumat simulaatiosta ---------- */
@@ -43,6 +105,9 @@ export class Renderer {
     if (e.type === 'score' && this.say && s.p[this.say.i].team === e.team) this.say = null;
   }
   event(e, s) {
+    this.sync(s);
+    if (e.type === 'sub') { if (e.i === s.ctrl && s.p[e.i].team === s.human) this.fresh = { i: e.i, k: e.k, t: 0 }; return; }
+    if (e.type === 'seated') { const q = s.bench[e.team], j = q.indexOf(e.k), k = q[j - 1]; if (k != null && !s.out.some((o) => o.k === k)) { const l = seatX(s, e.team, j) < seatX(s, e.team, j - 1); this.five = { ks: l ? [e.k, k] : [k, e.k], t: 0 }; this.sparks((seatX(s, e.team, j) + seatX(s, e.team, j - 1)) / 2, SUBS.bench - 0.1, 1.35, 4, ['#fff', '#ffe14a']); } return; }
     const p = e.i != null ? s.p[e.i] : null, col = p ? this.teams[p.team].ui : '#fff';
     const mine = p && p.team === s.human;
     this.mood(e, s);
@@ -114,9 +179,9 @@ export class Renderer {
   // prev/alpha: edellisen askeleen paikat, joilla liike pehmennetään näytön virkistystaajuudelle
   // view (demo-moodi): valmiiksi laskettu kamera { x, up, zoom, y, z, cx }; hahmojen asennot lasketaan animate-kutsulla ajassa adt
   draw(s, prev, al, dt, { demo = false, raw = dt, view = null, adt = dt } = {}) {
-    const { g, W, H } = this; this.time += dt; this.s = s;
+    const { g, W, H } = this; this.time += dt; this.s = s; this.sync(s);
     const L = (a, b) => a + (b - a) * al;
-    const pp = s.p.map((p, i) => ({ x: L(prev.p[i][0], p.x), y: L(prev.p[i][1], p.y), z: L(prev.p[i][2], p.z) }));
+    const pp = s.p.map((p, i) => (hyp(prev.p[i][0] - p.x, prev.p[i][1] - p.y) > 1.2 ? { x: p.x, y: p.y, z: p.z } : { x: L(prev.p[i][0], p.x), y: L(prev.p[i][1], p.y), z: L(prev.p[i][2], p.z) }));
     const far = hyp(prev.b[0] - s.ball.x, prev.b[1] - s.ball.y, prev.b[2] - s.ball.z) > 1.5;
     const b = far ? { x: s.ball.x, y: s.ball.y, z: s.ball.z } : { x: L(prev.b[0], s.ball.x), y: L(prev.b[1], s.ball.y), z: L(prev.b[2], s.ball.z) };
 
@@ -125,6 +190,7 @@ export class Renderer {
     const half = W / 2 / (2.85 * H / 17.3), lim = Math.max(0, C.hl + 1.3 - half);
     let tx = b.x + (o ? sideOf(s, o.team) * 1.3 + o.vx * 0.18 : 0);
     if (s.human >= 0 && s.phase === 'live') tx = tx * 0.8 + pp[s.ctrl].x * 0.2;
+    if (this.fresh && s.phase === 'score') tx = tx * 0.5 + pp[s.ctrl].x * 0.5; // vaihtomies ja kori samaan kuvaan
     tx = clamp(tx, -lim, lim);
     cm.x += (tx - cm.x) * (1 - Math.exp(-dt * 4.2));
     let top = Math.max(o && o.state === 'dunk' ? pp[o.i].z + 2.7 : 0, Math.min(b.z, 6));
@@ -152,7 +218,9 @@ export class Renderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.arena(s, pp, b); this.floor();
 
+    if (s.bench) this.bench(s, adt);
     // varjot ja merkit
+    for (const o of s.out || []) this.shadow({ x: o.x, y: o.y, z: 0 }, 0.44);
     for (const p of s.p) this.shadow(pp[p.i], p.state === 'fallen' ? 0.8 : 0.46);
     this.shadow(b, 0.17);
     if (!demo && !view) this.marks(s, pp);
@@ -162,6 +230,7 @@ export class Renderer {
     const items = [];
     const duo = cm.cine ? cm.duo : [];
     for (const p of s.p) if (!duo.includes(p.i)) items.push([p.state === 'hang' || p.state === 'dunk' || (p.state === 'layup' && p.moves?.finish === 'tentacle') ? 3.5 : pp[p.i].y, () => this.player(s, p, pp[p.i], dt, adt)]);
+    for (const o of s.out || []) items.push([o.y, () => this.runner(s, o, adt)]);
     for (const sd of [-1, 1]) items.push([4.45, () => this.hoopBack(sd)], [3.62, () => this.hoopFront(sd)]);
     if (!o) items.push([s.ball.state === 'dead' && b.z > 2 ? 4 : b.y, () => this.freeBall(s, b)]);
     items.sort((a, c) => c[0] - a[0]); for (const it of items) it[1]();
@@ -176,7 +245,7 @@ export class Renderer {
     this.particles(dt, false);
     for (const k of [1, -1]) { this.net[k] = Math.max(0, this.net[k] - dt * 1.8); this.rim[k] = Math.max(0, this.rim[k] - dt * 2.2); }
     if (this.flash > 0) { g.fillStyle = `rgba(255,250,235,${this.flash * 0.5})`; g.fillRect(0, 0, W, H); this.flash = Math.max(0, this.flash - dt * 3); }
-    if (!demo && !view && !cm.cine) this.pointers(s, pp);
+    if (!demo && !view && !cm.cine) this.pointers(s, pp, raw);
     if (this.say && !cm.cine) { if (demo) this.say = null; else this.bubble(pp[this.say.i], raw); }
     cm.x = c0.x; cm.up = c0.up;
   }
@@ -278,7 +347,7 @@ export class Renderer {
     g.lineWidth = k * 0.09; g.strokeStyle = 'rgba(20,10,5,.45)'; g.beginPath(); g.ellipse(x, y, k * 0.62, k * 0.22, 0, 0, TAU); g.stroke();
     g.lineWidth = k * 0.075; g.strokeStyle = p.fire ? '#ff7a1a' : p.tired ? '#ff4b3a' : '#ffe14a'; g.beginPath(); g.ellipse(x, y, k * 0.62, k * 0.22, 0, Math.PI / 2, Math.PI / 2 + TAU * Math.max(0.02, p.turbo)); g.stroke();
   }
-  pointers(s, pp) {
+  pointers(s, pp, raw = 0) {
     const { g, W, H } = this, p = s.p[s.ctrl], q = pp[s.ctrl], H1 = 2.25 * this.chars[s.ctrl].look.height;
     const [x, y, k] = this.proj(q.x, q.y, q.z + H1 + 0.12);
     // heiton ajoitusmittari
@@ -288,7 +357,14 @@ export class Renderer {
       g.fillStyle = '#ffc52e'; g.fillRect(0, bw * 0.28, bh, bw * 0.44); g.fillStyle = '#4fd36b'; g.fillRect(0, bw * 0.43, bh, bw * 0.14);
       g.fillStyle = '#fff'; g.fillRect(-5, bw * (1 - u) - 2, bh + 10, 4); g.restore();
     } else if (p.state !== 'dunk' && p.state !== 'hang') {
-      const by = y - k * 0.12 + Math.sin(this.time * 6) * 2; g.fillStyle = '#ffe14a'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - k * 0.17, by - k * 0.2); g.lineTo(x + k * 0.17, by - k * 0.2); g.lineTo(x, by); g.closePath(); g.stroke(); g.fill();
+      const F = this.fresh; if (F && ((F.t += raw) > 2 || F.i !== s.ctrl || F.k !== p.k)) this.fresh = null; // juuri kentälle tullut oma pelaaja: iso nuoli, renkaat ja nimi
+      const z = this.fresh ? 1 + 1.1 * Math.max(0, 1 - F.t / 0.9) : 1; let by = y - k * 0.12 + Math.sin(this.time * 6) * 2;
+      if (this.fresh) {
+        const [fx, fy] = this.proj(q.x, q.y, 0); for (const d of [0, 0.35, 0.7]) { const u = (F.t - d) / 0.7; if (u < 0 || u > 1) continue; g.globalAlpha = 1 - u; g.lineWidth = k * 0.1 * (1 - u * 0.6); g.strokeStyle = '#ffe14a'; g.beginPath(); g.ellipse(fx, fy, k * (1.9 - 1.25 * u), k * (0.68 - 0.45 * u), 0, 0, TAU); g.stroke(); }
+        const a = Math.min(1, F.t / 0.12, (2 - F.t) / 0.25), fs = Math.max(15, k * 0.3); g.globalAlpha = Math.max(0, a); g.font = `700 ${fs}px ${TEXT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const n = this.names[s.ctrl], w = g.measureText(n).width + fs * 0.9, ny = (by = Math.max(by, fs * 1.8 + k * 0.2 * z)) - k * 0.2 * z - fs * 0.85, nx = clamp(x, w / 2 + 6, W - w / 2 - 6);
+        g.fillStyle = 'rgba(27,19,16,.85)'; g.beginPath(); g.roundRect(nx - w / 2, ny - fs * 0.68, w, fs * 1.36, fs * 0.4); g.fill(); g.fillStyle = '#fff6e2'; g.fillText(n, nx, ny + 1); g.globalAlpha = 1;
+      }
+      g.fillStyle = '#ffe14a'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - k * 0.17 * z, by - k * 0.2 * z); g.lineTo(x + k * 0.17 * z, by - k * 0.2 * z); g.lineTo(x, by); g.closePath(); g.stroke(); g.fill();
     }
     // kaveri kuvan ulkopuolella
     const m = pp[mateOf(s.ctrl)], [mx, my] = this.proj(m.x, m.y, 1);

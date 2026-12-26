@@ -1,7 +1,7 @@
 // Tekoäly käyttää täsmälleen samaa ohjainta kuin ihminen: palauttaa suunnan ja napit.
 import { C, DT, rnd, clamp, hyp, sideOf, hoopX, mateOf, distHoop, nearestOpp, dunkRange, apexT, isThree, strongY, pivotReady, tentReady } from './sim.js';
 
-const SKILL = [0.5, 0.85, 1.2];
+const SKILL = [0.45, 0.85, 1.2];
 
 export function think(s, i) {
   const p = s.p[i], a = p.ai, b = s.ball, out = { x: 0, y: 0, turbo: false, shoot: false, pass: false, special: false };
@@ -113,7 +113,7 @@ function defend(s, p, a, out, tick, sk) {
   const dMe = hyp(p.x - bh.x, p.y - bh.y), dMate = hyp(mate.x - bh.x, mate.y - bh.y);
   // ihmisen kanssa pelatessa kaveri ottaa sen, jota ihminen ei vartioi
   const human = s.human === p.team;
-  if (tick) a.on = mate.state === 'fallen' || (human ? dMe < dMate - 0.8 : dMe < dMate + (a.on ? 0.6 : -0.6));
+  if (tick) a.on = mate.state === 'fallen' || (human ? dMe < dMate + (s.bench ? (a.on ? 0.4 : -0.4) : -0.8) : dMe < dMate + (a.on ? 0.6 : -0.6));
   const man = a.on ? bh : other;
   const mdx = ownX - man.x, mdy = C.hoopY - man.y, md = hyp(mdx, mdy) || 1;
   const gap = a.on ? 0.95 : Math.min(md * 0.5, 3);

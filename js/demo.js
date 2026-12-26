@@ -108,7 +108,7 @@ export class Demo {
   get S() { return this.frames[Math.min(this.frames.length - 1, Math.ceil(this.pos))].s; }
   get length() { return this.frames.length - 1; }
   reset(s, pl, teams) {
-    const R = this.R; R.chars = pl; R.names = pl.map((c) => c.name); R.teams = teams; R.say = null; R.rantN = 0; this.quiet();
+    const R = this.R; R.crew([]); R.chars = pl; R.names = pl.map((c) => c.name); R.teams = teams; R.say = null; R.rantN = 0; this.quiet();
     this.s = s; this.frames = []; this.an = [0, 1, 2, 3].map(newAn); this.say = null; this.cam = null;
     s.ev.length = 0; for (let i = 0; i < 40; i++) this.record(); // asennot asettuvat ennen ensimmäistä kuvaa
     this.frames.splice(0, 38); this.pos = this.passed = 1; this.ended = false;

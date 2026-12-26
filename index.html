@@ -9,6 +9,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0c1518">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Yu Jam -59">
+<meta property="og:description" content="Kymmenestä poikki.">
+<meta property="og:url" content="https://alasolli.github.io/yujam-peli/">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -29,27 +33,20 @@ h1,h2{font:400 44px/1 "Bowlby One",Impact,sans-serif;margin:0;color:var(--cream)
 #menu{justify-content:space-between;background:linear-gradient(rgba(12,21,24,.82),rgba(12,21,24,.35) 40%,rgba(12,21,24,.88))}
 .row{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;justify-content:space-between}
 .row>div{display:flex;gap:8px;align-items:center}
-.row h1{white-space:nowrap;transform:rotate(-3deg);text-shadow:0 4px 0 var(--red)}.row h1 small{font-size:.62em;margin-left:-.25em;color:var(--sun)}#menu .row:first-child h1{font-size:38px}#menu .row:first-child button{padding:0 12px;white-space:nowrap}
-#roster{max-height:300px;display:grid;grid-template-columns:repeat(var(--n),minmax(0,150px));justify-content:center;gap:7px;width:100%;max-width:1060px;flex:1;min-height:0}
+.row h1{white-space:nowrap;transform:rotate(-3deg);text-shadow:0 4px 0 var(--red)}.row h1 small{font-size:.62em;margin-left:-.25em;color:var(--sun)}
+#roster{display:grid;grid-template-columns:repeat(var(--n),minmax(0,150px));justify-content:center;gap:7px;width:100%;max-width:1060px;flex:1;min-height:0}
 .card{position:relative;padding:0 2px 6px;background:rgba(255,246,226,.13);color:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;min-height:0;overflow:hidden}
 .card canvas{flex:1;min-height:0;width:100%;object-fit:contain;object-position:bottom}
-.card strong,.slot strong{font:700 17px/1 "Barlow Condensed","Arial Narrow",sans-serif;white-space:nowrap;height:2.1em;min-height:36px;display:flex;flex-direction:column;align-items:center;justify-content:center}.card>span{font-size:13px;opacity:.75}
-.two .card{padding-bottom:3px}.two .card[data-side=""]{background:rgba(27,19,16,.6)}.two .card>span{position:absolute;top:5px;left:7px}
-.card[data-side=me]{background:#1f5f76;box-shadow:inset 0 0 0 3px var(--sun)}.card[data-side=foe]{background:#7a2b2b;box-shadow:inset 0 0 0 3px #ff8a72}
-.bar{align-items:stretch;max-width:1060px}
-.side{display:grid!important;grid-template-columns:auto auto;gap:3px 6px!important}.side small{grid-column:1/-1;font-size:14px;color:#ffd67a}.side.foe small{color:#ffab98}
-.slot{width:92px;height:84px;padding:0 0 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden}.slot canvas{height:54px;width:auto}.slot strong{font-size:15px;height:30px;min-height:30px}
-.slot[aria-pressed=true]{outline:4px solid var(--sun)}
-.mid{flex-direction:column;justify-content:flex-end;gap:5px!important}.pace{min-width:142px;padding:0 10px}
-.mid button{white-space:nowrap;min-height:42px;padding:0 12px;font-size:16px;width:100%}
-#level{background:rgba(27,19,16,.7);border-radius:10px;gap:0}#level button{padding:0 11px;background:none;color:var(--cream)}#level [aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.card strong{font:700 17px/1 "Barlow Condensed","Arial Narrow",sans-serif;white-space:nowrap;height:2.1em;min-height:36px;display:flex;flex-direction:column;align-items:center;justify-content:center}.card>span{font-size:13px;opacity:.75}
+.two .card{padding-bottom:3px}.two .card>span{position:absolute;top:5px;left:7px}
+.two .card[data-side=green]{background:rgba(31,138,69,.88)}.two .card[data-side=white]{background:rgba(255,246,226,.92);color:#14602d}
+#level{display:flex;background:rgba(27,19,16,.7);border-radius:10px}#level button{background:none;color:var(--cream)}#level [aria-pressed=true]{background:var(--sun);color:var(--ink)}.pace{min-width:190px}
 .ghost{background:rgba(255,246,226,.16);color:var(--cream)}
-#stats{display:block!important;width:128px;font-size:13px}#stats b{font-size:16px}#stats label{display:flex;align-items:center;justify-content:space-between;line-height:1.15}#stats i{width:66px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--sun) var(--v),rgba(255,246,226,.25) 0)}
 #pause{position:absolute;top:calc(8px + var(--st));right:calc(12px + var(--sr));width:46px;height:46px;padding:0;background:rgba(27,19,16,.6)}
 #pause::before{content:"";position:absolute;inset:14px 15px;border:solid var(--cream);border-width:0 5px}
 #knobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 22px;width:100%;max-width:820px;overflow-y:auto;touch-action:pan-y;min-height:0;flex:1}
 .kn{display:flex;align-items:center;gap:8px}.kn span{flex:1}.kn output{width:46px;text-align:center;font-weight:700}.kn button{width:44px;padding:0;font-size:24px}.kn .wide{width:142px;font-size:17px}.kn.ch output{color:var(--sun)}
-table{border-collapse:collapse;font-size:17px}td,th{padding:4px 12px;text-align:center;font-weight:600}td:first-child{text-align:left}th{color:#cdbfa6}td i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:8px}
+#over{flex-direction:row;gap:26px}#poster{height:100%;aspect-ratio:1;border-radius:14px}#over>div{display:flex;flex-direction:column;gap:14px;min-width:230px}#over h1{font-size:42px;text-align:center;margin-bottom:6px}
 .btns{display:flex;gap:10px;align-items:center}
 #demo{zoom:1;display:block;background:none;padding:0;pointer-events:none}#demo button,#dbar,#dlist{pointer-events:auto}
 #demo button{font-size:16px;min-height:40px;padding:0 11px;white-space:nowrap}#demo .dk,#dlist button{background:rgba(27,19,16,.78);color:var(--cream)}
@@ -62,10 +59,10 @@ table{border-collapse:collapse;font-size:17px}td,th{padding:4px 12px;text-align:
 #demo .ds{width:42px;padding:0;font-size:20px}#dbar{flex:1;min-width:50px;margin:0 9px;height:42px;display:flex;align-items:center;cursor:pointer;touch-action:none}#dbar i{display:block;width:100%;height:10px;border-radius:5px;background:rgba(255,246,226,.28)}#dfill{display:block;height:10px;border-radius:5px;background:var(--sun);position:relative}#dfill::after{content:"";position:absolute;right:-9px;top:-5px;width:20px;height:20px;border-radius:50%;background:var(--cream)}
 #dtime{width:54px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums}
 #demo.slim .ds{width:34px}#demo.slim #dspeed button{padding:0 6px;font-size:14px}#demo.slim #dtime{width:46px;font-size:15px}#demo.slim #dview{padding:0 8px;font-size:14px}#demo.slim #dlist{width:160px}#dspeed{flex:none}
-#menu>.row:first-child{gap:7px}#menu>.row:first-child h1{font-size:33px}#menu>.row:first-child button{padding:0 9px}#menu>.row:first-child>div{gap:6px}#menu>.row:first-child #level{gap:0}#menu .row .pace{min-width:0}
+#menu h1{font-size:33px}#menu h1{margin-right:auto}#menu #play{min-height:54px;padding:0 38px;margin-bottom:5px}#menu #dice{padding:0 20px}#dice{font:400 19px/1 "Bowlby One",Impact,sans-serif;min-height:48px;background:var(--sun)}#mute span{display:none}#gear,#mute{width:52px;height:48px;padding:0;display:grid;place-items:center}
 dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0;max-width:760px;font-size:18px}.app .inst{display:none}dt{color:var(--sun);font-weight:700}dd{margin:0}
 
-.snd{display:inline-flex;align-items:center;gap:7px}#menu .snd span{display:none}#menu .row:first-child{gap:8px}#menu .row:first-child>div{gap:6px}#menu .row:first-child button{padding:0 5px}#menu .row:first-child h1{font-size:32px}
+.snd{display:inline-flex;align-items:center;gap:7px}#menu .snd span{display:none}#menu .row:first-child{gap:8px}#menu .row:first-child>div{gap:6px}#menu .row:first-child button{padding:0 8px}#menu .row:first-child h1{font-size:32px}
 </style>
 </head>
 <body>
@@ -74,9 +71,14 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0;max-width:7
 <canvas id="c"></canvas>
 <button id="pause" aria-label="Tauko" hidden></button>
 <section class="scr" id="menu">
-  <div class="row"><h1>YU JAM <small>-59</small></h1><div id="level"><button data-v="0">Helppo</button><button data-v="1">Normaali</button><button data-v="2">Vaikea</button></div><div><button class="ghost snd"></button><button class="ghost" id="demoBtn">Demo</button><button class="ghost pace"></button><button class="ghost toHelp" data-b="menu">Ohjeet</button><button class="ghost toTune" data-b="menu">Säädöt</button></div></div>
+  <div class="row"><h1>YU JAM <small>-59</small></h1><button class="ghost snd" id="mute"></button><button class="ghost" id="gear" aria-label="Valinnat"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="5.4" stroke-width="3.6"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M4.6 19.4l2.8-2.8M16.6 7.4l2.8-2.8" stroke-width="3.4"/></svg></button><button id="dice">ARVO</button><button class="go" id="play">PELAA</button></div>
   <div id="roster"></div>
-  <div class="row bar"><div class="side me"><small>Sinun joukkueesi</small><button class="slot"></button><button class="slot"></button></div><div class="mid"><button class="ghost" id="swap">Vaihda asut</button><button class="ghost" id="dice">Arvo vastus</button></div><div class="side foe"><small>Vastustajat</small><button class="slot"></button><button class="slot"></button></div><div id="stats"></div><button class="go" id="play">PELAA</button></div>
+</section>
+<section class="scr" id="opts" hidden>
+  <div id="level"><button data-v="0">Helppo</button><button data-v="1">Normaali</button><button data-v="2">Vaikea</button></div>
+  <div class="btns"><button class="ghost pace"></button></div>
+  <div class="btns"><button class="ghost" id="demoBtn">Demo</button><button class="ghost toHelp" data-b="opts">Ohjeet</button><button class="ghost toTune" data-b="opts">Säädöt</button></div>
+  <button class="back" data-b="menu">Valmis</button>
 </section>
 <section class="scr" id="demo" hidden>
   <div class="dtop"><button class="dk" id="dback">Valikko</button><div class="dwho"><button class="dk" id="dprev" aria-label="Edellinen hahmo">‹</button><b id="dname"></b><button class="dk" id="dnext" aria-label="Seuraava hahmo">›</button></div><button class="dk" id="dall">Kaikki putkeen</button><div class="dseg"><button id="dmoves">Liikkeet</button><button id="dmatch">Ottelu</button></div></div>
@@ -92,10 +94,11 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0;max-width:7
 <dt>Syötä</dt><dd>Ohjaus siirtyy syötön saajalle. Turbosyöttö korin lähellä olevalle on alley-oop.</dd>
 <dt>Pyöri</dt><dd>Väistää riistot ja tönäisyt.</dd>
 <dt>Puolustus</dt><dd>Hyppää torjumaan, riistä läheltä tai tönäise turbolla. Vaihda siirtää ohjauksen kaverille.</dd>
-<dt>Tuli</dt><dd>Kolme koria putkeen samalla pelaajalla sytyttää hänet, kunnes vastustaja tekee korin.</dd>
+<dt>Vaihdot</dt><dd>Korin tehneen joukkueen molemmat pelaajat vaihtuvat.</dd>
+<dt>Tuli</dt><dd>Kaksi koria putkeen samalla pelaajalla sytyttää hänet, kunnes vastustaja tekee korin.</dd>
 <dt>Demo</dt><dd>Katsele hahmojen liikkeitä yksi kerrallaan tai kahden tietokonejoukkueen ottelua. Voit hidastaa, pysäyttää ja kelata.</dd>
 <dt class="inst">Koko ruutu</dt><dd class="inst">Avaa selaimen jakovalikko tai valikko ja lisää peli kotinäytölle.</dd></dl><button class="back">Selvä</button></section>
-<section class="scr" id="over" hidden><h1 id="resT"></h1><h2 id="resS" style="font-size:22px"></h2><table id="resB"></table><div class="btns"><button class="go" id="next"></button><button class="ghost" id="toMenu">Valikkoon</button></div></section>
+<section class="scr" id="over" hidden><canvas id="poster"></canvas><div><h1 id="resT"></h1><button class="go" id="share">JAA</button><button id="next">Uusi peli</button><button class="ghost" id="toMenu">Valikkoon</button></div></section>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

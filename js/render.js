@@ -49,6 +49,7 @@ export class Renderer {
         } else if (e.kind === 'layup' && p.moves?.finish === 'hook') this.call('KOUKKU!', '#fff', 0.75, 0.9);
         else if (e.kind === 'layup' && p.moves?.finish === 'tentacle') this.call(p.thread ? 'LONKERO!' : 'YLETTYYPÄ!', '#fff', 0.8, 0.9);
         else if (e.kind === 'layup' && p.moves?.finish === 'scoop') this.call('ALAKAUTTA!', '#fff', 0.75, 0.9);
+        else if (e.kind === 'layup' && p.moves?.finish === 'bag') this.call('PUSSIIN!', '#fff', 0.8, 0.9);
         else if (e.kind === 'float') this.call(e.pts === 3 ? 'KOLMOSFLOATERI!' : 'FLOATERI!', e.pts === 3 ? '#ffe14a' : '#fff', e.pts === 3 ? 0.85 : 0.75, 0.9);
         else if (e.pts === 3) this.call(e.d > 9 ? 'KAUKAA!' : 'KOLMONEN!', '#ffe14a', 0.9);
         if (p.moves?.cheer === 'star' && !e.hot) this.call(['TIETENKIN.', 'KIITOS, KIITOS.', 'OLEN PARAS!'][p.box.fgm % 3], '#ffe14a', 0.5, 1.3, 1);
@@ -60,13 +61,13 @@ export class Renderer {
       }
       case 'block': this.call('TORJUNTA!', '#fff', 0.85); this.shake = 0.3; this.hype = 0.9; this.sparks(s.ball.x, s.ball.y, s.ball.z, 12, ['#fff', col]); break;
       case 'steal': if (mine || e.inter) this.call(e.inter ? 'KATKO!' : 'RIISTO!', '#fff', 0.6, 0.7); break;
-      case 'thumb': { this.call('PEUKALO!', '#ffe14a', 0.85, 1); this.calls.at(-1).low = 1; this.call('TUOMARI EI NÄHNYT', '#fff', 0.45, 1.2, 0.95); this.hype = 0.8; break; }
+      case 'thumb': { this.call('TUOMARI EI NÄHNYT', '#fff', 0.45, 1.2, 0.95); this.hype = 0.8; break; }
       case 'shove': { const q = s.p[e.to]; this.shake = 0.28 * e.pow; this.sparks(q.x, q.y, 1.2, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 5); this.hype = Math.max(this.hype, 0.6); break; }
       case 'stomp': this.shake = Math.max(this.shake, e.hit ? 0.34 : 0.24); this.puff(p.x + p.face * 0.4, p.y, 5); if (e.hit) this.sparks(p.x, p.y, 1, 5, ['#fff', '#ffe14a']); if (e.n === 1 && mine) this.call('PIVOT!', '#ffe14a', 0.6, 0.8); break;
       case 'kin': if (!this.calls.some((c) => c.t < 0.6 && c.delay <= 0)) this.call(KIN_TXT[(s.t * 7 | 0) % KIN_TXT.length], '#ffe14a', 0.6, 1.1); break;
       case 'fooled': this.call('HARHAUTUS!', '#ffe14a', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break;
       case 'turnstep': this.puff(p.x + p.face * 0.3, p.y, 4); if (mine && !this.calls.some((c) => c.txt === 'HARHAUTUS!')) this.call('PIVOT!', '#fff', 0.55, 0.6); break;
-      case 'bump': { const q = s.p[e.to]; this.shake = 0.32; this.sparks((p.x + q.x) / 2, q.y, 1.3, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 4); this.call(e.wall ? 'KUIN SEINÄÄN!' : 'JYRÄ!', '#fff', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break; }
+      case 'bump': { const q = s.p[e.to]; this.shake = 0.32; this.sparks((p.x + q.x) / 2, q.y, 1.3, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 4); this.call(e.olka ? 'OLKAPÄÄ!' : e.wall ? 'KUIN SEINÄÄN!' : 'JYRÄ!', '#fff', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break; }
       case 'poster': this.shake = 0.35; this.sparks(p.x, p.y, p.z + 1, 8, ['#fff']); break;
       case 'ankle': this.call('NILKAT MENI!', '#fff', 0.7); break;
       case 'violation': this.call('AIKA LOPPUI', '#ff6b5a', 0.6); break;
@@ -265,7 +266,7 @@ export class Renderer {
         ball = { x: 0.5 + v * 0.02, y: -h };
       } else ball = p.state === 'shot' && p.moves?.shot === 'floater' ? 'hand' : p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' && p.moves?.finish !== 2 && p.moves?.finish !== 'power' ? 'hand' : 'both';
     } else an.dribY = 0.4;
-    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked', 'dip', 'pivot', 'turn', 'bumped'].includes(p.state) || (p.state === 'layup' && ['hook', 'tentacle', 'scoop'].includes(p.moves?.finish));
+    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked', 'dip', 'pivot', 'turn', 'shoulder', 'bumped'].includes(p.state) || (p.state === 'layup' && ['hook', 'tentacle', 'scoop', 'bag'].includes(p.moves?.finish));
     const T = poseFor(p, an, s), weak = p.moves?.hand && (p.moves?.hand === 'R') !== (p.face > 0) && (has || p.state === 'follow'); // kuljettava käsi onkin kauempi
     if (weak && p.state !== 'shot' && ball !== 'both' && !(p.state === 'follow' && p.moves.finish === 2)) { [T.ax, T.bx, T.ay, T.by] = [T.bx, T.ax, T.by, T.ay]; if (ball === 'hand') ball = 'far'; }
     const sq = T.sq, rot = T.rot;
@@ -277,7 +278,7 @@ export class Renderer {
     if (p.fire && Math.random() < dt * 50) this.flame(q, 0.5 + Math.random() * 1.4);
     if (p.boost && Math.random() < dt * 22) this.puff(q.x - p.face * 0.2, q.y, 1);
     if (p.state === 'dunk' && p.dk.far > 0.4) this.ghost(x, y, k, p, an, ch, team);
-    const st = p.state, tt = st === 'thumb' ? p.t : -1, expr = st === 'poked' ? (has ? 'calm' : 'yell') : tt >= 0 ? 'happy' : st === 'bumped' ? 'yell' : st === 'dip' || st === 'pivot' || (st === 'turn' && p.t > TURN.turn) || (p.mom > 0.35 && has) ? 'effort' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.star ? 'calm' : an.rant ? 'yell' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost && p.moves?.gait !== 'steady' ? 'effort' : 'calm';
+    const st = p.state, tt = st === 'thumb' ? p.t : -1, expr = st === 'poked' ? (has ? 'calm' : 'yell') : tt >= 0 ? 'happy' : st === 'bumped' ? 'yell' : st === 'dip' || st === 'pivot' || st === 'shoulder' || (st === 'turn' && p.t > TURN.turn) || (p.mom > 0.35 && has) ? 'effort' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.star ? 'calm' : an.rant ? 'yell' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost && p.moves?.gait !== 'steady' ? 'effort' : 'calm';
     g.save(); g.translate(x, y); g.scale(k, k);
     let poke = null;
     if (tt >= THUMB.aim && tt < THUMB.hit + 0.06) { // hidas tökkäys alhaalta ylös
@@ -300,11 +301,11 @@ export class Renderer {
   fireGlow(x, y) { const { g } = this; g.save(); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 3; i++) { g.fillStyle = ['rgba(255,60,0,.45)', 'rgba(255,140,0,.5)', 'rgba(255,230,90,.5)'][i]; g.beginPath(); g.arc(x - 0.03 * i, y - 0.05, 0.36 - i * 0.07 + Math.sin(this.time * 40 + i) * 0.03, 0, TAU); g.fill(); } g.restore(); }
 
   burst(p, q) { // sarjakuvan osumatähti peittää itse osuman
-    const t = p.t - THUMB.hit + 0.025; if (p.state !== 'thumb' || t < 0 || t > 0.22) return;
-    const { g } = this, [x, y, k] = this.proj(q.x + p.face * 0.8, q.y, 0.85), R = k * 0.62 * Math.min(1, 0.55 + t * 14) * (1 - Math.max(0, t - 0.17) * 12);
+    const t = p.t - THUMB.hit + 0.025; if (p.state !== 'thumb' || t < 0 || t > 0.38) return;
+    const { g } = this, [x, y, k] = this.proj(q.x + p.face * 0.8, q.y, 0.85), R = k * 0.62 * Math.min(1, 0.55 + t * 14) * (1 - Math.max(0, t - 0.33) * 12);
     g.save(); g.translate(x, y); g.rotate(-0.12); g.lineJoin = 'round';
     for (const [m, c] of [[1, '#ff7a1a'], [0.78, '#ffe14a'], [0.56, '#fff']]) { g.beginPath(); for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, r = R * m * (i % 2 ? 0.62 : 1 + 0.14 * ((i * 5) % 3 - 1)); g.lineTo(Math.cos(a) * r * 1.2, Math.sin(a) * r); } g.closePath(); if (m === 1) { g.lineWidth = k * 0.07; g.strokeStyle = INK; g.stroke(); } g.fillStyle = c; g.fill(); }
-    g.font = `400 ${R * 0.5}px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = R * 0.12; g.strokeStyle = INK; g.strokeText('YLLÄRI!', 0, 0); g.fillStyle = '#ff5a2b'; g.fillText('YLLÄRI!', 0, 0); g.restore();
+    g.font = `400 ${R * 0.5}px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = R * 0.12; g.strokeStyle = INK; for (const [w, y] of [['YLLÄTYS-', -0.24], ['PEUKKU!', 0.26]]) g.strokeText(w, 0, y * R); g.fillStyle = '#ff5a2b'; for (const [w, y] of [['YLLÄTYS-', -0.24], ['PEUKKU!', 0.26]]) g.fillText(w, 0, y * R); g.restore();
   }
   freeBall(s, b) {
     const { g } = this, [x, y, k] = this.proj(b.x, b.y, b.z), B = s.ball;

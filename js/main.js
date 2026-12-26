@@ -33,7 +33,7 @@ function layout() {
   stage.style.setProperty('--z', Math.min(1, W / 800, H / 365).toFixed(3));
   R.resize(W, H, Math.min(devicePixelRatio || 1, 2)); input.lefty = opt.lefty; input.layout(W, H, safe);
 }
-addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 200));
+const relayout = () => { layout(); mark(); }; addEventListener('resize', relayout); addEventListener('orientationchange', () => setTimeout(relayout, 200));
 
 /* ---------- pelin kulku ---------- */
 let S, mode = 'menu', acc = 0, last = 0, prev, slow = 0, stop = 0, hintT = 0, endT = 1.8;
@@ -104,7 +104,7 @@ export function frame(now) {
     if (mode === 'play') {
       const me = S.p[S.ctrl], has = S.ball.owner === me.i, mine = S.ball.owner >= 0 && S.p[S.ball.owner].team === 0;
       const ready = has ? 0 : thumbReady(S, me); // peukalo syttyy nappiin
-      input.draw(R.g, has ? { shoot: me.moves?.shot === 'floater' ? 'FLOATERI' : tentReady(S, me) ? 'LONKERO' : 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? 'PIVOT' : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
+      input.draw(R.g, has ? { shoot: me.moves?.shot === 'floater' ? 'FLOATERI' : tentReady(S, me) ? 'LONKERO' : 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? (me.moves.post === 'shoulder' ? 'OLKA' : 'PIVOT') : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
       if (hintT > 0 && !R.cam.cine) { hintT -= raw; hint(12 - hintT); }
     }
   }
@@ -116,28 +116,36 @@ function hint(t) { const g = R.g, s = input.touchUsed ? HINTS[Math.min(2, t / 4 
 /* ---------- valikko ---------- */
 let slot = 0; const figs = []; // liikkuvat hahmokuvat
 const fig = (cv, w, h, sc, x, y) => ({ g: cv.getContext('2d'), w, h, sc, x, y, an: { P: pose({}), time: Math.random() * 5, speed: 0, phase: 0, cheer: 0 }, i: figs.length });
+const two = PLAYERS.length > 8; // iso joukkue: kaksi riviä ja kortteihin muotokuvat
+$('roster').classList.toggle('two', two); $('roster').style.setProperty('--n', two ? Math.ceil(PLAYERS.length / 2) : PLAYERS.length);
 PLAYERS.forEach((p) => {
-  const b = document.createElement('button'); b.className = 'card'; b.innerHTML = `<canvas width="176" height="300"></canvas><strong>${p.name}</strong><span>#${p.num}</span>`;
+  const b = document.createElement('button'); b.className = 'card'; b.innerHTML = `<canvas width="${two ? 170 : 176}" height="${two ? 150 : 300}"></canvas><strong>${p.name}</strong><span>#${p.num}</span>`;
   b.onclick = () => { // jos pelaaja on jo kentällä, paikat vaihtuvat
     const at = opt.four.indexOf(p.id); if (at >= 0) opt.four[at] = opt.four[slot]; opt.four[slot] = p.id; saveOpt(); au.unlock(); au.play('ui'); if (at < 0) slot = (slot + 1) % 4; mark(p.id); };
-  $('roster').append(b); figs.push(Object.assign(fig(b.firstChild, 176, 300, 114, 84, 290), { b, p }));
+  $('roster').append(b); figs.push(Object.assign(two ? fig(b.firstChild, 170, 150, 150, 82, 330) : fig(b.firstChild, 176, 300, 114, 84, 290), { b, p }));
 });
 // Päälaen korkeus hiuksineen: muotokuvaa lasketaan, jos pää ei muuten mahdu nappiin
 const headTop = (L) => 1.4 * L.height + 0.06 + L.neck + 0.262 * L.head * (0.55 + 0.45 * L.height) * (0.98 + L.faceH * (1.26 + Math.max(0, L.hairVol - 1) * 0.5 + L.tuft * 0.55));
 const slots = [...document.querySelectorAll('.slot')].map((b, i) => { b.innerHTML = '<canvas width="170" height="150"></canvas><strong></strong>'; b.onclick = () => { slot = i; au.unlock(); au.play('ui'); mark(opt.four[i]); }; return Object.assign(fig(b.firstChild, 170, 150, 150, 82, 330), { b }); });
-// Koko nimi, tai lyhenne jos nimi on leveämpi kuin nappi
-const fitName = (el, c) => { el.textContent = c.name; if (el.offsetWidth > el.parentNode.clientWidth - 6) el.textContent = c.short; };
+// Koko nimi aina näkyviin: etunimi ja sukunimi omille riveilleen, ja pienempi fontti jos ei muuten mahdu
+function fitName(el, c) {
+  const room = el.parentNode.clientWidth - 8, [first, ...rest] = c.name.split(' '), last = rest.join(' '); if (room <= 0) return;
+  const put = (rows) => { el.style.fontSize = ''; el.replaceChildren(...rows.map((r) => Object.assign(document.createElement('span'), { textContent: r }))); const base = parseFloat(getComputedStyle(el).fontSize); return [base, Math.min(1, room / Math.max(...[...el.children].map((q) => q.offsetWidth)))]; };
+  let [base, k] = put([first, last]);
+  if (k < 0.8 && last.includes('-')) { [base, k] = put([first, ...last.replace('-', '- ').split(' ')]); k = Math.min(k, el.clientHeight / 3 / base); } // väliviivallinen sukunimi kolmelle riville
+  el.style.fontSize = base * k + 'px';
+}
 function mark(show = opt.four[slot]) {
   const mine = OUTFITS[opt.outfit], theirs = OUTFITS[opt.outfit === 'green' ? 'white' : 'green'];
   figs.forEach((f) => { fitName(f.b.children[1], f.p); const at = opt.four.indexOf(f.p.id); f.on = at >= 0; f.o = at < 0 ? mine : at < 2 ? mine : theirs; f.b.setAttribute('aria-pressed', f.on); f.b.dataset.side = at < 0 ? '' : at < 2 ? 'me' : 'foe'; });
   slots.forEach((f, i) => { f.p = playerById(opt.four[i]); f.o = i < 2 ? mine : theirs; fitName(f.b.children[1], f.p); f.b.setAttribute('aria-pressed', i === slot); f.b.style.background = f.o.ui; f.b.style.color = f.o.uiInk; });
-  for (const f of [...figs, ...slots]) f.an.wide = !!f.p.moves?.rant; // kädet eivät peitä kasvoja
+  for (const f of [...figs, ...slots]) f.an.wide = two || !!f.p.moves?.rant; // kädet eivät peitä kasvoja
   for (const b of $('level').children) b.setAttribute('aria-pressed', +b.dataset.v === opt.level);
   paceLabel();
   const c = playerById(show); $('stats').innerHTML = `<b>${c.name}</b>` + [['spd', 'Nopeus'], ['sht', 'Heitto'], ['dnk', 'Donkki'], ['blk', 'Torjunta'], ['pwr', 'Voima']].map(([k, n]) => `<label>${n}<i style="--v:${c.st[k] * 10}%"></i></label>`).join('');
 }
 function drawCards(dt) {
-  for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; an.star = f.on && f.p.moves?.cheer === 'star'; an.tight = 1; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.translate(f.x, f.h < 200 ? Math.max(f.y, headTop(f.p.look) * k + 8) : f.y); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on && !an.star ? 'happy' : 'calm' }); }
+  for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; an.star = f.on && f.p.moves?.cheer === 'star'; an.tight = 1; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); const k = f.sc / (0.45 + 0.55 * Math.min(1.24, f.p.look.height)); g.translate(f.x, f.h < 200 ? Math.max(f.y, headTop(f.p.look) * k + 8) : f.y); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on && !an.star ? 'happy' : 'calm' }); }
 }
 const canDraw = PLAYERS.length > 4; // neljällä pelaajalla vastustajat ovat aina samat
 const newFoes = () => { // ainakin toinen vastustaja vaihtuu
@@ -158,7 +166,7 @@ $('pause').onclick = () => { if (mode === 'play') { mode = 'pause'; input.reset(
 $('resume').onclick = () => { au.unlock(); mode = 'play'; input.enabled = true; show(null); };
 let back = 'menu'; for (const b of document.querySelectorAll('.toTune')) b.onclick = () => { back = b.dataset.b; knobs(); show('tune'); };
 for (const b of document.querySelectorAll('.toHelp')) b.onclick = () => { back = b.dataset.b; show('help'); };
-for (const b of document.querySelectorAll('.back')) b.onclick = () => show(back);
+for (const b of document.querySelectorAll('.back')) b.onclick = () => { show(back); if (back === 'menu') mark(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { $('pause').onclick(); au.suspend(); } else if (mode !== 'menu') au.unlock(); });
 for (const t of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(t, (e) => e.preventDefault());
 

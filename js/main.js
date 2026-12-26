@@ -102,7 +102,6 @@ export function frame(now) {
       if (S.phase === 'over' && mode === 'menu') demo();
     }
     R.draw(S, prev, acc / DT, dt, { demo: mode === 'menu', raw });
-    au.crowd(mode === 'play' ? R.hype : mode === 'menu' ? 0 : 0.4);
     if (mode === 'play' || mode === 'over') R.hud(S, safe, raw);
     if (mode === 'play' && S.phase === 'over' && (endT -= raw) <= 0) results();
     if (mode === 'play') {
@@ -166,7 +165,7 @@ $('swap').onclick = () => { opt.outfit = opt.outfit === 'green' ? 'white' : 'gre
 $('level').onclick = (e) => { if (e.target.dataset.v) { opt.level = +e.target.dataset.v; saveOpt(); au.unlock(); au.play('ui'); mark(); } };
 $('next').onclick = () => { if (S.score[0] > S.score[1]) newFoes(); start(); };
 $('toMenu').onclick = $('quit').onclick = demo;
-$('pause').onclick = () => { if (mode === 'play') { mode = 'pause'; input.reset(); input.enabled = false; show('paused'); au.crowd(0); } };
+$('pause').onclick = () => { if (mode === 'play') { mode = 'pause'; input.reset(); input.enabled = false; show('paused'); } };
 $('resume').onclick = () => { au.unlock(); mode = 'play'; input.enabled = true; show(null); };
 let back = 'menu'; for (const b of document.querySelectorAll('.toTune')) b.onclick = () => { back = b.dataset.b; knobs(); show('tune'); };
 for (const b of document.querySelectorAll('.toHelp')) b.onclick = () => { back = b.dataset.b; show('help'); };
@@ -178,7 +177,7 @@ for (const t of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventLi
 const D = new Demo(R), dm = { c: PLAYERS[0].id, clip: null, speed: 1, near: true, all: false, game: false, ...store.get('demo', {}) }, SPEEDS = [[1, '100 %'], [0.5, '50 %'], [0.25, '25 %'], [0.1, '10 %']];
 let playing = true, rest = 0, clips = [], shownT = '';
 const teamsNow = () => [OUTFITS[opt.outfit], OUTFITS[opt.outfit === 'green' ? 'white' : 'green']];
-function openDemo() { au.unlock(); goFull(); mode = 'demo'; input.reset(); input.enabled = false; au.crowd(0); if (!playerById(dm.c)) dm.c = PLAYERS[0].id; show('demo'); dm.game ? demoGame() : demoClip(); }
+function openDemo() { au.unlock(); goFull(); mode = 'demo'; input.reset(); input.enabled = false; if (!playerById(dm.c)) dm.c = PLAYERS[0].id; show('demo'); dm.game ? demoGame() : demoClip(); }
 function demoClip(id = dm.clip) {
   const c = playerById(dm.c); clips = clipsFor(c); const k = clips.find((q) => q.id === id) || clips[0]; dm.clip = k.id; dm.game = false;
   D.clip(c, k, teamsNow()); rest = 0; playing = true; demoUi();

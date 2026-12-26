@@ -1,16 +1,14 @@
 // Kaikki äänet syntetisoidaan, joten pelissä ei ole äänitiedostoja ladattavana.
-let ac, out, noise, crowdG, crowdF; export const snd = { on: true };
+let ac, out, noise; export const snd = { on: true };
 export function unlock() {
   if (!ac) {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     ac = new A(); out = ac.createDynamicsCompressor(); const m = ac.createGain(); m.gain.value = 0.8; out.connect(m); m.connect(ac.destination);
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; s.playbackRate.value = 0.6; crowdF = ac.createBiquadFilter(); crowdF.type = 'bandpass'; crowdF.frequency.value = 550; crowdF.Q.value = 0.6; crowdG = ac.createGain(); crowdG.gain.value = 0; s.connect(crowdF); crowdF.connect(crowdG); crowdG.connect(out); s.start();
   }
   if (ac.state !== 'running') ac.resume().catch(() => {});
 }
 export function suspend() { ac?.suspend?.().catch(() => {}); }
-export function crowd(h) { if (!ac) return; const t = ac.currentTime; crowdG.gain.setTargetAtTime(snd.on ? 0.025 + h * h * 0.2 : 0, t, 0.18); crowdF.frequency.setTargetAtTime(450 + h * 650, t, 0.2); }
 function env(v, a, d, t = ac.currentTime) { const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(out); return g; }
 function tone(f0, f1, d, v, type = 'sine', at = 0) { const t = ac.currentTime + at, o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); o.connect(env(v, 0.003, d, t)); o.start(t); o.stop(t + d + 0.05); }
 function hiss(f, q, d, v, type = 'bandpass', f1, at = 0) { const t = ac.currentTime + at, s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = noise; b.type = type; b.frequency.setValueAtTime(f, t); if (f1) b.frequency.exponentialRampToValueAtTime(f1, t + d); b.Q.value = q; s.connect(b); b.connect(env(v, 0.004, d, t)); s.start(t, Math.random()); s.stop(t + d + 0.05); }

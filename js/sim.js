@@ -25,13 +25,16 @@ export const distHoop = (s, p) => hyp(p.x - hoopX(s, p.team), p.y - C.hoopY);
 export const isThree = (s, x, y, team) => Math.abs(y - C.hoopY) > C.corner || hyp(x - hoopX(s, team), y - C.hoopY) > C.three;
 export const dunkRange = (p) => TUNE.dunkRange * (0.45 + 0.1 * p.st.dnk) + (p.fire ? 1 : 0);
 export const jumpV = (p) => Math.sqrt(2 * TUNE.gravity * TUNE.jumpHeight * (0.8 + 0.035 * p.st.blk));
+// Yksikätinen kuljettaja: vahvalle puolelle vähän nopeampi, heikolle selvästi hitaampi
+export const strongY = (s, p) => (p.moves?.hand === 'R' ? -1 : 1) * sideOf(s, p.team); // vahvan puolen suunta y-akselilla
+const handSpeed = (s, p, my) => { const k = my * strongY(s, p); return 1 + (k > 0 ? 0.05 : 0.18) * k; };
 export function nearestOpp(s, p) {
   let b = null, bd = 99;
   for (const q of s.p) if (q.team !== p.team) { const d = hyp(q.x - p.x, q.y - p.y) + (q.state === 'fallen' ? 3 : 0); if (d < bd) { bd = d; b = q; } }
   return { p: b, d: bd };
 }
 
-export function newGame({ stats, seed = 1, human = 0, level = 1 }) {
+export function newGame({ stats, moves = [], seed = 1, human = 0, level = 1 }) {
   const s = {
     seed, t: 0, flip: 1, human, level, ctrl: 0,
     phase: 'tip', phaseT: 0, q: 1, clock: TUNE.quarterLen, shotClock: TUNE.shotClock,
@@ -40,7 +43,7 @@ export function newGame({ stats, seed = 1, human = 0, level = 1 }) {
     p: [], ev: [],
   };
   for (let i = 0; i < 4; i++) s.p.push({
-    i, team: i >> 1, st: stats[i], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: 1,
+    i, team: i >> 1, st: stats[i], moves: { ...moves[i] }, trickCd: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: 1,
     state: 'move', t: 0, turbo: 1, tired: 0, cd: 0, grace: 0, streak: 0, fire: 0, fireN: 0,
     held: {}, buf: { shoot: 0, pass: 0, special: 0 }, ai: { think: 0, tx: 0, ty: 4, spot: 0, rel: 0, react: 0 },
     box: { pts: 0, dunk: 0, three: 0, blk: 0, stl: 0, shove: 0, fga: 0, fgm: 0 },
@@ -113,7 +116,7 @@ function startDunk(s, p, d, alley) {
   p.dk = {
     T: 0.5 + 0.42 * far + 0.12 * (TUNE.dunkHeight - 1), x0: p.x, y0: p.y, z0: p.z, x1: side * (C.hoopX - 0.62), y1: C.hoopY - 0.45,
     peak: (0.55 + 1.35 * far + 0.05 * p.st.dnk + (p.fire ? 0.7 : 0)) * TUNE.dunkHeight,
-    kind: alley ? 'twohand' : kinds[(rnd(s) * kinds.length) | 0], alley: !!alley, tried: 0, far,
+    kind: alley || p.moves?.finish === 2 ? 'twohand' : kinds[(rnd(s) * kinds.length) | 0], alley: !!alley, tried: 0, far,
   };
   p.face = side;
   p.turbo = Math.max(0, p.turbo - 0.12);
@@ -184,6 +187,10 @@ function steal(s, p) {
   emit(s, 'swipe', { i: p.i });
   if (o.state === 'spin') { setState(p, 'fallen'); p.dur = 0.9; p.vx = p.vy = 0; emit(s, 'ankle', { i: p.i, by: o.i }); return; }
   if (o.grace > 0) return;
+  if (p.moves?.trick === 'thumb' && !p.trickCd && o.state === 'move' && tight(s, o)) {
+    p.trickCd = 35;
+    if (rnd(s) < 0.85 * (s.human >= 0 && p.team !== s.human ? [0.4, 0.7, 1][s.level] : 1)) return thumb(s, p, o);
+  }
   let c = TUNE.stealChance + (p.st.stl - 5) * 0.035 - (o.st.spd - 5) * 0.01;
   if (s.human >= 0 && p.team !== s.human) c *= [0.4, 0.7, 1][s.level];
   if (rnd(s) < c) {
@@ -192,6 +199,15 @@ function steal(s, p) {
     if (rnd(s) < 0.6) { give(s, p); p.grace = 0.5; } else loose(s, p.face * -3 + rr(s, -2, 2), rr(s, -3, 3), 3.5);
     o.cd = 0.4;
   }
+}
+// tiukka paikka: vastustaja lähellä koria, heittokello lopussa tai ottelu ratkeamassa
+const tight = (s, o) => distHoop(s, o) < 4.5 || s.shotClock < 5 || (s.q >= 4 && s.clock < 20);
+function thumb(s, p, o) { // peukalo shortsien vyötäröön: vastustaja pomppaa ja pallo irtoaa
+  setState(p, 'thumb'); p.vx = p.vy = 0;
+  setState(o, 'poked'); o.vx = p.face * 1.2; o.vy = 0; o.vz = 4.2; o.face = -p.face; o.cd = 0.4;
+  p.box.stl++;
+  loose(s, -p.face * 1.6, rr(s, -1, 1), 5.5); s.ball.z = 1.2;
+  emit(s, 'thumb', { i: p.i, to: o.i });
 }
 function shove(s, p) {
   setState(p, 'shove'); p.hit = 0; p.cd = 0.6;
@@ -227,7 +243,7 @@ function score(s, p, pts, kind) {
 /* ---------- pelaajat ---------- */
 function stepPlayer(s, p, inp) {
   const b = s.ball, has = b.owner === p.i, air = p.z > 0 || p.vz > 0;
-  p.t += DT; p.cd = Math.max(0, p.cd - DT); p.grace = Math.max(0, p.grace - DT);
+  p.t += DT; p.cd = Math.max(0, p.cd - DT); p.grace = Math.max(0, p.grace - DT); p.trickCd = Math.max(0, (p.trickCd || 0) - DT);
   for (const k of ['shoot', 'pass', 'special']) {
     if (inp[k] && !p.held[k]) p.buf[k] = 0.16; else p.buf[k] = Math.max(0, p.buf[k] - DT);
     p.held[k] = !!inp[k];
@@ -291,6 +307,8 @@ function stepPlayer(s, p, inp) {
     case 'follow': ctl = 0.1; if (p.z <= 0 && p.vz <= 0) setState(p, 'move'); break;
     case 'passing': ctl = 0.75; if (p.t > 0.18) p.state = 'move'; break;
     case 'steal': ctl = 0.6; if (p.t > 0.24) p.state = 'move'; break;
+    case 'thumb': ctl = 0.1; if (p.t > 0.58) p.state = 'move'; break;
+    case 'poked': ctl = 0; if (p.t > 0.55 && p.z <= 0) { setState(p, 'move'); p.grace = 0.4; } break;
     case 'spin': ctl = 0.25; if (p.t > 0.34) p.state = 'move'; break;
     case 'block': ctl = 0.2; if (p.z <= 0 && p.vz <= 0) { setState(p, 'move'); p.cd = 0.12; } break;
     case 'shove':
@@ -321,7 +339,7 @@ function stepPlayer(s, p, inp) {
 
   // liike
   if (p.state !== 'shove') {
-    const sp = (turbo ? TUNE.turboSpeed : TUNE.runSpeed) * (0.86 + 0.028 * p.st.spd) * (has ? 0.95 : 1);
+    const sp = (turbo ? TUNE.turboSpeed : TUNE.runSpeed) * (0.86 + 0.028 * p.st.spd) * (has ? 0.95 : 1) * (has && p.moves?.hand ? handSpeed(s, p, my) : 1);
     const a = TUNE.accel * ctl * DT;
     if (ctl > 0) {
       const tx = moving ? mx * sp : 0, ty = moving ? my * sp * 0.82 : 0;

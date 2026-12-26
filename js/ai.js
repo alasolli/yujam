@@ -1,5 +1,5 @@
 // Tekoäly käyttää täsmälleen samaa ohjainta kuin ihminen: palauttaa suunnan ja napit.
-import { C, DT, rnd, clamp, hyp, sideOf, hoopX, mateOf, distHoop, nearestOpp, dunkRange, apexT, isThree } from './sim.js';
+import { C, DT, rnd, clamp, hyp, sideOf, hoopX, mateOf, distHoop, nearestOpp, dunkRange, apexT, isThree, strongY } from './sim.js';
 
 const SKILL = [0.5, 0.85, 1.2];
 
@@ -71,8 +71,10 @@ function withBall(s, p, a, out, tick, sk) {
   if (front && fd < 2.6) { // kierrä puolustaja
     if (!a.lane) a.lane = p.y > 4 ? -1 : 1;
     if (p.y < 1) a.lane = 1; if (p.y > 7) a.lane = -1;
+    if (p.moves?.hand) a.lane = strongY(s, p); // ei koskaan heikolta puolelta
     x = p.x + side * 1.6; y = clamp(front.y + a.lane * 2.4, 0.5, 7.5);
-  } else if (d > 6) y = clamp(4 + (p.i % 2 ? 1 : -1) * 1.8, 0.5, 7.5);
+  } else if (d > 6 && p.moves?.hand) y = clamp(4 - strongY(s, p) * 2, 0.5, 7.5); // tilaa vahvalle puolelle
+  else if (d > 6) y = clamp(4 + (p.i % 2 ? 1 : -1) * 1.8, 0.5, 7.5);
   go(p, x, y, out, a.wantTurbo, 0.1);
   return out;
 }
@@ -118,7 +120,8 @@ function defend(s, p, a, out, tick, sk) {
   } else a.react = 0;
   if (tick && d < 1.3 && bh.state === 'move' && b.state === 'held' && !p.cd) {
     const R = rnd(s);
-    if (R < 0.055 * sk && p.turbo > 0.5) { out.pass = true; out.turbo = true; out.x = bh.x - p.x || 0.1; }
+    if (p.moves?.trick && !p.trickCd && distHoop(s, bh) < 4.5 && R < 0.35) out.pass = true;
+    else if (R < 0.055 * sk && p.turbo > 0.5) { out.pass = true; out.turbo = true; out.x = bh.x - p.x || 0.1; }
     else if (R < 0.2 * sk) { out.pass = true; out.turbo = false; }
   }
   return out;

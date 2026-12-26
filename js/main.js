@@ -13,7 +13,7 @@ const tuned = store.get('tune', {});
 if (store.get('opt', {}).pace === undefined && tuned.gameSpeed) { delete tuned.gameSpeed; store.set('tune', tuned); } // temponappi korvaa vanhan nopeussäädön
 Object.assign(TUNE, tuned);
 const saved = store.get('opt', {});
-const opt = { four: ['jyka', 'vipe', 'pitka-pena', 'lasse'], outfit: 'green', level: 1, pace: 0, lefty: false, sound: true, ...saved };
+const opt = { four: ['ja-murant', 'vipe', 'pitka-pena', 'jyka'], outfit: 'green', level: 1, pace: 0, lefty: false, sound: true, ...saved };
 const saveOpt = () => store.set('opt', opt);
 
 /* ---------- ruutu: pystyasennossa peli käännetään, jotta se on aina vaakana ---------- */
@@ -37,7 +37,7 @@ const snap = (s) => ({ p: s.p.map((p) => [p.x, p.y, p.z]), b: [s.ball.x, s.ball.
 // four: pelaajien tunnukset, kaksi ensimmäistä pelaavat asussa `outfit`
 function setup(four, outfit, human, seed) {
   const pl = four.map(playerById), T = [OUTFITS[outfit], OUTFITS[outfit === 'green' ? 'white' : 'green']];
-  S = newGame({ stats: pl.map((c) => c.st), seed, human, level: opt.level });
+  S = newGame({ stats: pl.map((c) => c.st), moves: pl.map((c) => c.moves), seed, human, level: opt.level });
   R.teams = T; R.chars = pl; R.names = pl.map((c) => c.name); R.calls = []; R.parts = []; R.cam.x = 0; prev = snap(S); acc = 0; S.meta = { four: [...four], outfit };
 }
 const shuffled = () => PLAYERS.map((p) => [Math.random(), p.id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
@@ -113,10 +113,12 @@ PLAYERS.forEach((p) => {
   $('roster').append(b); figs.push(Object.assign(fig(b.firstChild, 176, 300, 122, 84, 290), { b, p }));
 });
 const slots = [...document.querySelectorAll('.slot')].map((b, i) => { b.innerHTML = '<canvas width="170" height="150"></canvas><strong></strong>'; b.onclick = () => { slot = i; au.unlock(); au.play('ui'); mark(opt.four[i]); }; return Object.assign(fig(b.firstChild, 170, 150, 150, 82, 330), { b }); });
+// Koko nimi, tai lyhenne jos nimi on leveämpi kuin nappi
+const fitName = (el, c) => { el.textContent = c.name; if (el.offsetWidth > el.parentNode.clientWidth - 6) el.textContent = c.short; };
 function mark(show = opt.four[slot]) {
   const mine = OUTFITS[opt.outfit], theirs = OUTFITS[opt.outfit === 'green' ? 'white' : 'green'];
-  figs.forEach((f) => { const at = opt.four.indexOf(f.p.id); f.on = at >= 0; f.o = at < 0 ? mine : at < 2 ? mine : theirs; f.b.setAttribute('aria-pressed', f.on); f.b.dataset.side = at < 0 ? '' : at < 2 ? 'me' : 'foe'; });
-  slots.forEach((f, i) => { f.p = playerById(opt.four[i]); f.o = i < 2 ? mine : theirs; f.b.children[1].textContent = f.p.name; f.b.setAttribute('aria-pressed', i === slot); f.b.style.background = f.o.ui; f.b.style.color = f.o.uiInk; });
+  figs.forEach((f) => { fitName(f.b.children[1], f.p); const at = opt.four.indexOf(f.p.id); f.on = at >= 0; f.o = at < 0 ? mine : at < 2 ? mine : theirs; f.b.setAttribute('aria-pressed', f.on); f.b.dataset.side = at < 0 ? '' : at < 2 ? 'me' : 'foe'; });
+  slots.forEach((f, i) => { f.p = playerById(opt.four[i]); f.o = i < 2 ? mine : theirs; fitName(f.b.children[1], f.p); f.b.setAttribute('aria-pressed', i === slot); f.b.style.background = f.o.ui; f.b.style.color = f.o.uiInk; });
   for (const b of $('level').children) b.setAttribute('aria-pressed', +b.dataset.v === opt.level);
   paceLabel();
   const c = playerById(show); $('stats').innerHTML = `<b>${c.name}</b>` + [['spd', 'Nopeus'], ['sht', 'Heitto'], ['dnk', 'Donkki'], ['blk', 'Torjunta'], ['pwr', 'Voima']].map(([k, n]) => `<label>${n}<i style="--v:${c.st[k] * 10}%"></i></label>`).join('');
@@ -165,7 +167,7 @@ au.snd.on = opt.sound;
 export const dbg = { get S() { return S; }, R, input, start, get mode() { return mode; }, setup, TUNE };
 if (new URLSearchParams(location.search).has('dbg')) window.dbg = dbg;
 function boot(d) {
-  layout(); mark();
+  layout(); mark(); document.fonts?.ready.then(() => mark());
   if (d && d.S && d.S.meta?.four && d.S.phase !== 'over') { setup(d.S.meta.four, d.S.meta.outfit, 0, 1); S = d.S; prev = snap(S); mode = 'pause'; show('paused'); } else demo();
   if (!window.__manual) requestAnimationFrame(function f(t) { requestAnimationFrame(f); frame(t); });
 }

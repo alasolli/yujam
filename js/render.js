@@ -42,12 +42,13 @@ export class Renderer {
         } else if (e.pts === 3) this.call(e.d > 9 ? 'KAUKAA!' : 'KOLMONEN!', '#ffe14a', 0.9);
         const w = this.proj(side * C.hoopX, C.hoopY, C.rimZ);
         this.parts.push({ txt: '+' + e.pts, x: side * (C.hoopX - 0.9), y: C.hoopY, z: C.rimZ + 0.5, vx: 0, vy: 0, vz: 1.2, g: 0, life: 1.1, t: 0, col });
-        if (e.hot === 'warm') this.call(this.names[e.i].toUpperCase() + ' KUUMENEE', '#ffb02e', 0.6, 1.2, 0.5);
-        if (e.hot === 'fire') { this.call(this.names[e.i].toUpperCase() + ' ON TULESSA!', '#ff7a1a', 0.95, 1.9, 0.5); }
+        if (e.hot === 'warm') this.call(this.names[e.i].toUpperCase() + ' KUUMENEE', '#ffb02e', 0.6, 1.2, 0.5, this.chars[e.i].short + ' KUUMENEE');
+        if (e.hot === 'fire') { this.call(this.names[e.i].toUpperCase() + ' ON TULESSA!', '#ff7a1a', 0.95, 1.9, 0.5, this.chars[e.i].short + ' ON TULESSA!'); }
         break;
       }
       case 'block': this.call('TORJUNTA!', '#fff', 0.85); this.shake = 0.3; this.hype = 0.9; this.sparks(s.ball.x, s.ball.y, s.ball.z, 12, ['#fff', col]); break;
       case 'steal': if (mine || e.inter) this.call(e.inter ? 'KATKO!' : 'RIISTO!', '#fff', 0.6, 0.7); break;
+      case 'thumb': { const q = s.p[e.to]; this.call('PEUKALO!', '#ffe14a', 0.85, 1); this.call('TUOMARI EI NÄHNYT', '#fff', 0.45, 1.2, 0.95); this.sparks(q.x, q.y, 1, 8, ['#fff', '#ffe14a']); this.hype = 0.8; break; }
       case 'shove': { const q = s.p[e.to]; this.shake = 0.28 * e.pow; this.sparks(q.x, q.y, 1.2, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 5); this.hype = Math.max(this.hype, 0.6); break; }
       case 'poster': this.shake = 0.35; this.sparks(p.x, p.y, p.z + 1, 8, ['#fff']); break;
       case 'ankle': this.call('NILKAT MENI!', '#fff', 0.7); break;
@@ -57,7 +58,7 @@ export class Renderer {
       case 'over': this.hype = 1; break;
     }
   }
-  call(txt, col, size, dur = 1.1, delay = 0) { this.calls = this.calls.filter((c) => c.delay > 0 || (c.t < 0.15 && size < c.size)); this.calls.push({ txt, col, size, dur, t: 0, delay }); }
+  call(txt, col, size, dur = 1.1, delay = 0, alt = null) { this.calls = this.calls.filter((c) => c.delay > 0 || (c.t < 0.15 && size < c.size)); this.calls.push({ txt, col, size, dur, t: 0, delay, alt }); }
   sparks(x, y, z, n, cols) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 2 + Math.random() * 5; this.parts.push({ x, y, z, vx: Math.cos(a) * v, vy: 0, vz: Math.sin(a) * v + 1.5, g: 9, life: 0.35 + Math.random() * 0.3, t: 0, col: cols[i % cols.length], r: 0.07 }); } }
   puff(x, y, n) { for (let i = 0; i < n; i++) this.parts.push({ puff: 1, x: x + (Math.random() - 0.5) * 0.5, y: y - 0.05, z: 0.06, vx: (Math.random() - 0.5) * 3, vy: 0, vz: 0.6 * Math.random(), g: 0, life: 0.4, t: 0, r: 0.12, col: '#fff3d8' }); }
 
@@ -211,10 +212,12 @@ export class Renderer {
         const f = v > 1 ? 2.5 + v * 0.12 : 2; const o = an.drib; an.drib = (an.drib + dt * f) % 1; if (o < 0.5 && an.drib >= 0.5) this.onDribble();
         const u = Math.abs(an.drib * 2 - 1), h = 0.17 + (0.8 * H - 0.17) * (1 - (1 - u) * (1 - u) * 1) ; an.dribY = 0.3 + 0.2 * (1 - u);
         ball = { x: 0.5 + v * 0.02, y: -h };
-      } else ball = p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' ? 'hand' : 'both';
+      } else ball = p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' && p.moves?.finish !== 2 ? 'hand' : 'both';
     } else an.dribY = 0.4;
-    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block'].includes(p.state);
-    const T = poseFor(p, an, s), sq = T.sq, rot = T.rot;
+    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked'].includes(p.state);
+    const T = poseFor(p, an, s), weak = p.moves?.hand && (p.moves?.hand === 'R') !== (p.face > 0) && (has || p.state === 'follow'); // kuljettava käsi onkin kauempi
+    if (weak && p.state !== 'shot' && ball !== 'both' && !(p.state === 'follow' && p.moves.finish === 2)) { [T.ax, T.bx, T.ay, T.by] = [T.bx, T.ax, T.by, T.ay]; if (ball === 'hand') ball = 'far'; }
+    const sq = T.sq, rot = T.rot;
     blend(an.P, T, 1 - Math.exp(-dt * (fastPose ? 26 : an.speed > 0.8 && p.state === 'move' ? 30 : 15)));
     an.P.sq = sq; if (p.state === 'dunk') an.P.rot = rot;
 
@@ -223,7 +226,7 @@ export class Renderer {
     if (p.fire && Math.random() < dt * 50) this.flame(q, 0.5 + Math.random() * 1.4);
     if (p.boost && Math.random() < dt * 22) this.puff(q.x - p.face * 0.2, q.y, 1);
     if (p.state === 'dunk' && p.dk.far > 0.4) this.ghost(x, y, k, p, an, ch, team);
-    const st = p.state, expr = st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost ? 'effort' : 'calm';
+    const st = p.state, expr = st === 'poked' ? 'yell' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost ? 'effort' : 'calm';
     g.save(); g.translate(x, y); g.scale(k, k);
     drawCharacter(g, ch, team, an.P, { expr, face: p.face, ball, drawBall: (bx, by) => { if (p.fire) this.fireGlow(bx, by); g.save(); g.translate(bx, by); g.rotate(an.time * 6 * (ball && ball.x ? 1 : 0)); g.drawImage(this.balls, -0.185, -0.185, 0.37, 0.37); g.restore(); } });
     g.restore();
@@ -303,7 +306,7 @@ export class Renderer {
     for (const c of this.calls) {
       if (c.delay > 0) { c.delay -= dt; continue; } c.t += dt; if (c.t > c.dur) continue;
       const inn = Math.min(1, c.t / 0.13), out = Math.min(1, (c.dur - c.t) / 0.2), k = inn < 1 ? 2.2 - 1.2 * inn : 1 + 0.03 * Math.sin(c.t * 20) * (1 - c.t);
-      let fs = 62 * u * c.size; g.font = `400 ${fs}px ${DISPLAY}`; const tw = g.measureText(c.txt).width; if (tw > W * 0.86) fs *= W * 0.86 / tw;
+      let fs = 62 * u * c.size; g.font = `400 ${fs}px ${DISPLAY}`; let tw = g.measureText(c.txt).width; if (c.alt && tw > W * 1.1) { c.txt = c.alt; c.alt = null; tw = g.measureText(c.txt).width; } if (tw > W * 0.86) fs *= W * 0.86 / tw;
       g.save(); g.globalAlpha = Math.min(inn, out); g.translate(cx, H * 0.3); g.transform(k, -0.05 * k, -0.12 * k, k, 0, 0); g.font = `400 ${fs}px ${DISPLAY}`; g.textAlign = 'center';
       g.fillStyle = '#d8332a'; g.strokeStyle = INK; g.lineWidth = fs * 0.24; g.strokeText(c.txt, 0, fs * 0.06); g.fillText(c.txt, 0, fs * 0.07); g.fillStyle = c.col; g.fillText(c.txt, 0, 0); g.restore();
     }

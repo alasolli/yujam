@@ -1,8 +1,9 @@
 // Ihmispelaaja painelee satunnaisesti tai ei tee mitään: peli ei saa jumittua eikä hajota.
 import { newGame, step } from '../js/sim.js'; import { think } from '../js/ai.js'; import { PLAYERS } from '../js/characters.js';
+const line = (g) => { const o = PLAYERS.slice(1), a = [0, 1, 2].map((k) => o[(g + k * 3) % o.length]); a.splice(g % 4, 0, PLAYERS[0]); return a; }; // Ja Murant (omat liikkeet) aina mukana
 let bad = 0, longest = 0; const idle = {};
 for (let g = 0; g < 60; g++) {
-  const s = newGame({ stats: PLAYERS.slice(g % 5, g % 5 + 4).map((c) => c.st), seed: g, human: 0, level: g % 3 }); let n = 0, inp = {}, still = 0, sig = '';
+  const s = newGame({ stats: line(g).map((c) => c.st), moves: line(g).map((c) => c.moves), seed: g, human: 0, level: g % 3 }); let n = 0, inp = {}, still = 0, sig = '';
   while (s.phase !== 'over' && n < 60 * 1500) {
     if (g % 3 && n % 9 === 0) inp = { x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, turbo: Math.random() < 0.5, shoot: Math.random() < 0.3, pass: Math.random() < 0.2, special: Math.random() < 0.15 };
     step(s, s.p.map((p) => (p.i === s.ctrl ? (g % 3 ? inp : idle) : think(s, p.i)))); n++;

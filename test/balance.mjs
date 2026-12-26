@@ -5,8 +5,8 @@ import { PLAYERS } from '../js/characters.js';
 const N = +process.argv[2] || 100, tot = {}; let pts = [0, 0], secs = 0, stuck = 0, wins = [0, 0], maxHold = 0;
 const box = { pts: 0, dunk: 0, three: 0, blk: 0, stl: 0, shove: 0, fga: 0, fgm: 0 };
 for (let g = 0; g < N; g++) {
-  const four = [0, 1, 2, 3].map((k) => PLAYERS[(g * 3 + k * (1 + 2 * (g % 2))) % 8]);
-  const s = newGame({ stats: four.map((c) => c.st), seed: g * 77 + 1, human: -1, level: 1 });
+  const four = [0, 1, 2, 3].map((k) => PLAYERS[(g * 3 + k * (1 + 2 * (g % 2))) % PLAYERS.length]);
+  const s = newGame({ stats: four.map((c) => c.st), moves: four.map((c) => c.moves), seed: g * 77 + 1, human: -1, level: 1 });
   let n = 0;
   while (s.phase !== 'over' && n < 60 * 900) {
     step(s, s.p.map((p) => think(s, p.i))); n++;

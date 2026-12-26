@@ -26,6 +26,7 @@ const S = {
   dash: () => hiss(600, 1, 0.16, 0.22, 'bandpass', 1800), spin: () => hiss(900, 1.4, 0.2, 0.25, 'bandpass', 2600),
   pass: () => hiss(1200, 1.2, 0.1, 0.24, 'bandpass', 2200), catch: () => { hiss(700, 1, 0.04, 0.35); tone(190, 110, 0.05, 0.25); },
   steal: () => { hiss(1500, 1, 0.07, 0.45); tone(420, 640, 0.09, 0.14, 'square'); },
+  thumb: () => { tone(180, 900, 0.16, 0.3, 'square'); tone(900, 420, 0.2, 0.22, 'triangle', 0.15); },
   takeoff: () => hiss(300, 0.8, 0.4, 0.35, 'bandpass', 1500), jump: () => { if (Math.random() < 0.6) tone(1500, 2300, 0.05, 0.035, 'square'); },
   buzzer: () => { tone(196, 194, 0.9, 0.3, 'sawtooth'); tone(233, 231, 0.9, 0.25, 'square'); }, tick: () => tone(980, 980, 0.06, 0.2, 'square'),
   perfect: () => { tone(880, 880, 0.07, 0.14, 'triangle'); tone(1318, 1318, 0.12, 0.14, 'triangle', 0.06); },

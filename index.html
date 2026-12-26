@@ -2,7 +2,7 @@
 <html lang="fi">
 <head>
 <meta charset="utf-8">
-<title>Yu Jam</title>
+<title>Yu Jam -59</title>
 <meta name="claude:search" content="Yu Jam on arcade-koripallopeli puhelimelle: kaksi vastaan kaksi, turbo, donkit, tönäisyt ja tuleen syttyvät pelaajat. Pelaaja ohjaa joukkuetta kosketustikulla ja kolmella napilla tekoälyä vastaan. Sarjakuvamainen areena sivulta kuvattuna, 90-luvun kolikkopelien ja NBA Jamin henkeen.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -29,7 +29,7 @@ h1,h2{font:400 44px/1 "Bowlby One",Impact,sans-serif;margin:0;color:var(--cream)
 #menu{justify-content:space-between;background:linear-gradient(rgba(12,21,24,.82),rgba(12,21,24,.35) 40%,rgba(12,21,24,.88))}
 .row{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;justify-content:space-between}
 .row>div{display:flex;gap:8px;align-items:center}
-.row h1{white-space:nowrap;transform:rotate(-3deg);text-shadow:0 4px 0 var(--red)}
+.row h1{white-space:nowrap;transform:rotate(-3deg);text-shadow:0 4px 0 var(--red)}.row h1 small{font-size:.62em;margin-left:-.25em;color:var(--sun)}#menu .row:first-child h1{font-size:38px}#menu .row:first-child button{padding:0 12px;white-space:nowrap}
 #roster{max-height:300px;display:grid;grid-template-columns:repeat(var(--n),minmax(0,150px));justify-content:center;gap:7px;width:100%;max-width:1060px;flex:1;min-height:0}
 .card{position:relative;padding:0 2px 6px;background:rgba(255,246,226,.13);color:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;min-height:0;overflow:hidden}
 .card canvas{flex:1;min-height:0;width:100%;object-fit:contain;object-position:bottom}
@@ -61,7 +61,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0;max-width:7
 <canvas id="c"></canvas>
 <button id="pause" aria-label="Tauko" hidden></button>
 <section class="scr" id="menu">
-  <div class="row"><h1>YU JAM</h1><div id="level"><button data-v="0">Helppo</button><button data-v="1">Normaali</button><button data-v="2">Vaikea</button></div><div><button class="ghost pace"></button><button class="ghost toHelp" data-b="menu">Ohjeet</button><button class="ghost toTune" data-b="menu">Säädöt</button></div></div>
+  <div class="row"><h1>YU JAM <small>-59</small></h1><div id="level"><button data-v="0">Helppo</button><button data-v="1">Normaali</button><button data-v="2">Vaikea</button></div><div><button class="ghost pace"></button><button class="ghost toHelp" data-b="menu">Ohjeet</button><button class="ghost toTune" data-b="menu">Säädöt</button></div></div>
   <div id="roster"></div>
   <div class="row bar"><div class="side me"><small>Sinun joukkueesi</small><button class="slot"></button><button class="slot"></button></div><div class="mid"><button class="ghost" id="swap">Vaihda asut</button><button class="ghost" id="dice">Arvo vastus</button></div><div class="side foe"><small>Vastustajat</small><button class="slot"></button><button class="slot"></button></div><div id="stats"></div><button class="go" id="play">PELAA</button></div>
 </section>

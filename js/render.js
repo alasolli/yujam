@@ -50,7 +50,6 @@ export class Renderer {
           this.call(e.alley ? 'ALLEY-OOP!' : (e.far > 0.75 ? ['JÄRKYTTÄVÄ!', 'LENTOKONE!', 'HUIKEA!'] : ['JYSÄYTYS!', 'DONKKI!', 'PAM!'])[(s.t * 7 | 0) % 3], '#fff', 1);
         } else if (e.kind === 'layup' && p.moves?.finish === 'hook') this.call('KOUKKU!', '#fff', 0.75, 0.9);
         else if (e.kind === 'layup' && p.moves?.finish === 'tentacle') this.call(p.thread ? 'LONKERO!' : 'YLETTYYPÄ!', '#fff', 0.8, 0.9);
-        else if (e.kind === 'layup' && p.moves?.finish === 'scoop') this.call('ALAKAUTTA!', '#fff', 0.75, 0.9);
         else if (e.kind === 'layup' && p.moves?.finish === 'bag') this.call('PUSSIIN!', '#fff', 0.8, 0.9);
         else if (e.kind === 'float') this.call(e.three ? 'KAKKOSFLOATERI!' : 'FLOATERI!', e.three ? '#ffe14a' : '#fff', e.three ? 0.85 : 0.75, 0.9);
         else if (e.three) this.call(e.d > 9 ? 'KAUKAA!' : 'KAKKONEN!', '#ffe14a', 0.9);
@@ -433,8 +432,8 @@ function makeWall(px) {
     [['#b8402f', 0.42], ['#2e5561', 0.68], ['#d79a3a', 0.93]].forEach(([col, d]) => { g.fillStyle = col; g.beginPath(); g.moveTo(a + d - 0.04, -1.56); g.lineTo(a + d - 0.13, -1.38); g.lineTo(a + d - 0.14, -0.86); g.lineTo(a + d + 0.12, -0.86); g.lineTo(a + d + 0.11, -1.38); g.lineTo(a + d + 0.04, -1.56); g.closePath(); g.fill(); g.lineWidth = 0.025; g.strokeStyle = INK; g.stroke(); });
     R(a + 0.32, 0.5, b, 0.57, '#a86f3e'); for (const d of [0.45, 0.62, 0.86, 1.02]) R(a + d, 0.24, a + d + 0.12, 0.31, INK); // penkki ja kengät
     const gr = g.createLinearGradient(0, -0.4, 0, 0); gr.addColorStop(0, 'rgba(255,230,160,0)'); gr.addColorStop(1, 'rgba(255,230,160,.6)'); g.fillStyle = gr; g.fillRect(a, -0.4, b - a, 0.4);
-    g.beginPath(); g.moveTo(a, 0); g.lineTo(a, -2.1); g.lineTo(a + 0.3, -1.98); g.lineTo(a + 0.3, -0.13); g.closePath(); g.fillStyle = '#a9713f'; g.fill(); g.lineWidth = 0.04; g.strokeStyle = INK; g.stroke(); // ovilevy auki eteiseen päin
-    g.fillStyle = '#e8e2d0'; g.beginPath(); g.arc(a + 0.24, -1.02, 0.035, 0, TAU); g.fill(); g.lineWidth = 0.05; g.strokeRect(a, -2.1, b - a, 2.1);
+    g.beginPath(); g.moveTo(a, 0); g.lineTo(a, -2.1); g.lineTo(a + 0.3, -1.98); g.lineTo(a + 0.3, -0.13); g.closePath(); g.fillStyle = '#f4f3ee'; g.fill(); g.lineWidth = 0.04; g.strokeStyle = INK; g.stroke(); // ovilevy auki eteiseen päin
+    g.fillStyle = '#6d7274'; g.beginPath(); g.arc(a + 0.24, -1.02, 0.035, 0, TAU); g.fill(); g.lineWidth = 0.05; g.strokeRect(a, -2.1, b - a, 2.1);
     box(a + 0.32, 2.38, a + 0.84, 2.62, '#1f8a4c', 0.035); L([[a + 0.44, 2.5], [a + 0.7, 2.5]], '#fff', 0.045); L([[a + 0.62, 2.57], [a + 0.7, 2.5], [a + 0.62, 2.43]], '#fff', 0.045); }
   // 2. viisi puolapuuta
   for (let i = 0; i < 5; i++) {
@@ -447,7 +446,7 @@ function makeWall(px) {
     g.beginPath(); g.moveTo(a + 0.36, -1.76); g.lineTo(a + 0.55, -1.42); g.lineTo(a + 0.17, -1.42); g.closePath(); g.fillStyle = '#ffd21f'; g.fill(); g.lineWidth = 0.03; g.strokeStyle = INK; g.stroke(); L([[a + 0.385, 1.66], [a + 0.33, 1.56], [a + 0.395, 1.56], [a + 0.345, 1.46]], INK, 0.026);
     for (let i = 0; i < 3; i++) L([[a + 0.18, 1.15 + i * 0.06], [a + 0.54, 1.15 + i * 0.06]], '#5f6665', 0.02); }
   // 4. kaksi ovea ja kello
-  for (const a of [-3.7, -2.25]) { const b = a + 1.02; frame(a, b); box(a, 0, b, 2.1, '#a9713f', 0.045); g.lineWidth = 0.022; g.strokeStyle = 'rgba(70,36,12,.45)'; for (const d of [0.26, 0.51, 0.76]) { g.beginPath(); g.moveTo(a + d, 0); g.lineTo(a + d, -2.1); g.stroke(); } R(a + 0.03, 0.03, b - 0.03, 0.26, '#8e959a'); box(b - 0.2, 0.93, b - 0.1, 1.15, '#d9d9d2', 0.02); L([[b - 0.15, 1.05], [b - 0.31, 1.05]], '#6d7274', 0.045); }
+  for (const a of [-3.7, -2.25]) { const b = a + 1.02; frame(a, b); box(a, 0, b, 2.1, '#f4f3ee', 0.045); g.lineWidth = 0.022; g.strokeStyle = 'rgba(90,96,100,.3)'; for (const d of [0.26, 0.51, 0.76]) { g.beginPath(); g.moveTo(a + d, 0); g.lineTo(a + d, -2.1); g.stroke(); } R(a + 0.03, 0.03, b - 0.03, 0.26, '#c3c8ca'); box(b - 0.2, 0.93, b - 0.1, 1.15, '#d9d9d2', 0.02); L([[b - 0.15, 1.05], [b - 0.31, 1.05]], '#6d7274', 0.045); }
   g.fillStyle = '#fbf7ea'; g.beginPath(); g.arc(-2.47, -2.72, 0.26, 0, TAU); g.fill(); g.lineWidth = 0.055; g.strokeStyle = INK; g.stroke(); L([[-2.47, 2.72], [-2.36, 2.8]], INK, 0.04); L([[-2.47, 2.72], [-2.5, 2.9]], INK, 0.03);
   // 5. peilit: aukko kuvaan, päälle kiilto ja saumat
   for (const [a, b] of MIRROR) {

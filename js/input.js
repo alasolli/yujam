@@ -1,3 +1,13 @@
+// Peukalo Riistä-napissa: himmeä = mene lähemmäs, keltainen ja sykkivä = toimii nyt
+function thumbIcon(g, b, now, time) {
+  g.save(); g.translate(b.x, b.y - b.r * 0.2); const k = b.r * (now ? 0.0115 + 0.0015 * Math.sin(time * 14) : 0.0095); g.scale(k, k);
+  g.globalAlpha = now ? 1 : 0.6;
+  g.lineJoin = g.lineCap = 'round'; g.fillStyle = now ? '#ffe14a' : '#fff6e2'; g.strokeStyle = '#1b1310'; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(-26, 0); g.lineTo(-12, 0); g.quadraticCurveTo(2, -16, 0, -42); g.quadraticCurveTo(14, -48, 16, -30); g.lineTo(13, -10); g.lineTo(32, -10); g.quadraticCurveTo(40, 6, 28, 28); g.lineTo(-26, 28); g.closePath(); g.stroke(); g.fill();
+  g.lineWidth = 3; g.beginPath(); for (const y of [3, 15]) { g.moveTo(12, y); g.lineTo(32, y); } g.stroke();
+  if (now) { g.strokeStyle = '#ffe14a'; g.lineWidth = 5; g.beginPath(); g.arc(0, 17, 96 + 5 * Math.sin(time * 14), 0, 7); g.stroke(); }
+  g.restore();
+}
 // Kosketusohjain ja näppäimistö. Tuottaa saman ohjainolion kuin tekoäly.
 export class Input {
   constructor(el, toStage) {
@@ -33,7 +43,7 @@ export class Input {
     }
     return o;
   }
-  draw(g, labels, font, turbo) {
+  draw(g, labels, font, turbo, thumb = 0, time = 0) {
     if (!this.touchUsed) return;
     const st = [...this.ptr.values()].find((p) => p.stick), c = st ? { x: st.x0, y: st.y0 } : this.home, R = this.R, on = {}; for (const p of this.ptr.values()) if (p.b) on[p.b] = 1;
     g.save(); g.globalAlpha = st ? 0.9 : 0.55; g.lineWidth = 3; g.fillStyle = 'rgba(20,12,8,.34)'; g.beginPath(); g.arc(c.x, c.y, R, 0, 7); g.fill();
@@ -41,7 +51,8 @@ export class Input {
     let kx = 0, ky = 0; if (st) { kx = st.x - st.x0; ky = st.y - st.y0; const d = Math.hypot(kx, ky); if (d > R) { kx *= R / d; ky *= R / d; } }
     g.fillStyle = turbo ? '#ffb02e' : '#fff6e2'; g.beginPath(); g.arc(c.x + kx, c.y + ky, R * 0.44, 0, 7); g.fill();
     g.textAlign = 'center'; g.textBaseline = 'middle'; const col = { shoot: '#e8352c', pass: '#1f74d4', special: '#e3a008' };
-    for (const n in this.btn) { const b = this.btn[n], d = on[n]; g.globalAlpha = d ? 1 : 0.78; g.fillStyle = 'rgba(20,12,8,.6)'; g.beginPath(); g.arc(b.x, b.y + 4, b.r, 0, 7); g.fill(); g.fillStyle = col[n]; g.beginPath(); g.arc(b.x, b.y + (d ? 3 : 0), b.r * (d ? 0.95 : 1), 0, 7); g.fill(); g.strokeStyle = '#fff6e2'; g.lineWidth = 3; g.stroke(); g.fillStyle = '#fff'; g.font = `700 ${b.r * 0.46}px ${font}`; g.fillText(labels[n], b.x, b.y + (d ? 4 : 1)); }
+    for (const n in this.btn) { const b = this.btn[n], d = on[n]; g.globalAlpha = d ? 1 : 0.78; g.fillStyle = 'rgba(20,12,8,.6)'; g.beginPath(); g.arc(b.x, b.y + 4, b.r, 0, 7); g.fill(); g.fillStyle = col[n]; g.beginPath(); g.arc(b.x, b.y + (d ? 3 : 0), b.r * (d ? 0.95 : 1), 0, 7); g.fill(); g.strokeStyle = '#fff6e2'; g.lineWidth = 3; g.stroke(); g.fillStyle = '#fff'; g.font = `700 ${b.r * (n === 'pass' && thumb ? 0.38 : 0.46)}px ${font}`; g.fillText(labels[n], b.x, b.y + (d ? 4 : 1) + (n === 'pass' && thumb ? b.r * 0.42 : 0)); }
+    if (thumb) thumbIcon(g, this.btn.pass, thumb === 2, time);
     g.restore();
   }
 }

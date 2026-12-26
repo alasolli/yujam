@@ -1,5 +1,5 @@
 import { TUNE, DEFAULTS, KNOBS, PACES } from './tuning.js';
-import { newGame, step, DT } from './sim.js';
+import { newGame, step, DT, THUMB, thumbReady, pivotReady } from './sim.js';
 import { think } from './ai.js';
 import { PLAYERS, OUTFITS, playerById } from './characters.js';
 import { Renderer, TEXT } from './render.js';
@@ -13,7 +13,7 @@ const tuned = store.get('tune', {});
 if (store.get('opt', {}).pace === undefined && tuned.gameSpeed) { delete tuned.gameSpeed; store.set('tune', tuned); } // temponappi korvaa vanhan nopeussäädön
 Object.assign(TUNE, tuned);
 const saved = store.get('opt', {});
-const opt = { four: ['ja-murant', 'vipe', 'pitka-pena', 'jyka'], outfit: 'green', level: 1, pace: 0, lefty: false, sound: true, ...saved };
+const opt = { four: ['ja-murant', 'james-herrden', 'pitka-pena', 'jyka'], outfit: 'green', level: 1, pace: 0, lefty: false, sound: true, ...saved };
 const saveOpt = () => store.set('opt', opt);
 
 /* ---------- ruutu: pystyasennossa peli käännetään, jotta se on aina vaakana ---------- */
@@ -53,7 +53,9 @@ function goFull() {
 }
 function show(id) { for (const e of document.querySelectorAll('.scr')) e.hidden = e.id !== id; $('pause').hidden = mode !== 'play' || !!id; }
 
-const HIT = { shove: [0.06, 25], block: [0.07, 30], poster: [0.05, 20], steal: [0.03, 15] };
+const HIT = { bump: [0.05, 25], shove: [0.06, 25], block: [0.07, 30], poster: [0.05, 20], steal: [0.03, 15], thumb: [0.12, 60] };
+// Peukalokikan hidastus: peukalo nousee pystyyn (noin 1,1 s), tökkäys on hyvin hidas (noin 1,5 s) ja pomppu vähän nopeampi. Säätö "Hidastukset" vaikuttaa tähänkin.
+const thumbDt = (dt, raw) => { const p = mode !== 'menu' && S.p.find((q) => q.state === 'thumb' && q.t < THUMB.hit + 0.24); return p ? dt + (Math.min(dt, raw * (p.t < THUMB.aim ? 0.18 : p.t < THUMB.hit ? 0.08 : 0.42)) - dt) * Math.min(1, TUNE.slowmo) : dt; };
 function onEvents() {
   for (const e of S.ev) {
     R.event(e, S);
@@ -80,6 +82,7 @@ export function frame(now) {
   if (mode !== 'pause' && S) {
     let dt = raw * TUNE.gameSpeed * PACES[opt.pace][1];
     if (stop > 0) { stop -= raw; dt *= 0.04; } else if (slow > 0) { slow -= raw; dt *= 0.4; }
+    dt = thumbDt(dt, raw);
     acc += dt;
     while (acc >= DT) {
       acc -= DT; prev = snap(S);
@@ -88,14 +91,15 @@ export function frame(now) {
       step(S, inp); onEvents();
       if (S.phase === 'over' && mode === 'menu') demo();
     }
-    R.draw(S, prev, acc / DT, dt, { demo: mode === 'menu' });
+    R.draw(S, prev, acc / DT, dt, { demo: mode === 'menu', raw });
     au.crowd(mode === 'play' ? R.hype : mode === 'menu' ? 0 : 0.4);
     if (mode === 'play' || mode === 'over') R.hud(S, safe, raw);
     if (mode === 'play' && S.phase === 'over' && (endT -= raw) <= 0) results();
     if (mode === 'play') {
       const me = S.p[S.ctrl], has = S.ball.owner === me.i, mine = S.ball.owner >= 0 && S.p[S.ball.owner].team === 0;
-      input.draw(R.g, has ? { shoot: 'HEITÄ', pass: 'SYÖTÄ', special: 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost);
-      if (hintT > 0) { hintT -= raw; hint(12 - hintT); }
+      const ready = has ? 0 : thumbReady(S, me); // peukalo syttyy nappiin
+      input.draw(R.g, has ? { shoot: 'HEITÄ', pass: 'SYÖTÄ', special: pivotReady(S, me) ? 'PIVOT' : 'PYÖRI' } : { shoot: 'HYPPÄÄ', pass: ready === 2 ? 'PEUKALO' : input.read().turbo ? 'TÖNÄISE' : 'RIISTÄ', special: 'VAIHDA' }, TEXT, me.boost, ready, now / 1000);
+      if (hintT > 0 && !R.cam.cine) { hintT -= raw; hint(12 - hintT); }
     }
   }
   if (!$('menu').hidden) drawCards(raw);
@@ -112,6 +116,8 @@ PLAYERS.forEach((p) => {
     const at = opt.four.indexOf(p.id); if (at >= 0) opt.four[at] = opt.four[slot]; opt.four[slot] = p.id; saveOpt(); au.unlock(); au.play('ui'); if (at < 0) slot = (slot + 1) % 4; mark(p.id); };
   $('roster').append(b); figs.push(Object.assign(fig(b.firstChild, 176, 300, 122, 84, 290), { b, p }));
 });
+// Päälaen korkeus hiuksineen: muotokuvaa lasketaan, jos pää ei muuten mahdu nappiin
+const headTop = (L) => 1.4 * L.height + 0.06 + L.neck + 0.262 * L.head * (0.55 + 0.45 * L.height) * (0.98 + L.faceH * (1.26 + Math.max(0, L.hairVol - 1) * 0.5 + L.tuft * 0.55));
 const slots = [...document.querySelectorAll('.slot')].map((b, i) => { b.innerHTML = '<canvas width="170" height="150"></canvas><strong></strong>'; b.onclick = () => { slot = i; au.unlock(); au.play('ui'); mark(opt.four[i]); }; return Object.assign(fig(b.firstChild, 170, 150, 150, 82, 330), { b }); });
 // Koko nimi, tai lyhenne jos nimi on leveämpi kuin nappi
 const fitName = (el, c) => { el.textContent = c.name; if (el.offsetWidth > el.parentNode.clientWidth - 6) el.textContent = c.short; };
@@ -124,7 +130,7 @@ function mark(show = opt.four[slot]) {
   const c = playerById(show); $('stats').innerHTML = `<b>${c.name}</b>` + [['spd', 'Nopeus'], ['sht', 'Heitto'], ['dnk', 'Donkki'], ['blk', 'Torjunta'], ['pwr', 'Voima']].map(([k, n]) => `<label>${n}<i style="--v:${c.st[k] * 10}%"></i></label>`).join('');
 }
 function drawCards(dt) {
-  for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); g.translate(f.x, f.y); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on ? 'happy' : 'calm' }); }
+  for (const f of [...figs, ...slots]) { const { g, an } = f; an.time += dt; an.cheer = f.on ? 1 + (f.i % 2) : 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, f.w, f.h); blend(an.P, poseFor({ state: 'move', t: 0, z: 0, i: f.i }, an, {}), Math.min(1, dt * 12)); const k = f.sc / (0.45 + 0.55 * f.p.look.height); g.translate(f.x, f.h < 200 ? Math.max(f.y, headTop(f.p.look) * k + 8) : f.y); g.scale(k, k); drawCharacter(g, f.p, f.o, an.P, { expr: f.on ? 'happy' : 'calm' }); }
 }
 const newFoes = () => { opt.four = [...opt.four.slice(0, 2), ...shuffled().filter((id) => !opt.four.slice(0, 2).includes(id)).slice(0, 2)]; saveOpt(); };
 const paceBtns = document.querySelectorAll('.pace'), paceLabel = () => { for (const b of paceBtns) b.textContent = 'Tempo: ' + PACES[opt.pace][0]; };

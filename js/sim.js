@@ -6,6 +6,8 @@ import { TUNE } from './tuning.js';
 export const DT = 1 / 60;
 export const C = { hl: 11, d: 8, hoopX: 9.6, hoopY: 4, rimZ: 3.05, rimR: 0.38, boardX: 10.2, ballR: 0.17, three: 5.8, corner: 3.35 };
 const REACH = 2.25;
+export const HOOK_T = 0.36, DIP_T = 0.3; // koukun ja syväkyykyn kesto
+export const PIVOT = { stomp: 0.2, end: 0.6, range: 3.4, seal: 0.7 }; // kolme tömähdystä; seal = kuinka kauan puolustaja jää selän taakse
 const BG = 14; // pallon painovoima
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -25,8 +27,13 @@ export const distHoop = (s, p) => hyp(p.x - hoopX(s, p.team), p.y - C.hoopY);
 export const isThree = (s, x, y, team) => Math.abs(y - C.hoopY) > C.corner || hyp(x - hoopX(s, team), y - C.hoopY) > C.three;
 export const dunkRange = (p) => TUNE.dunkRange * (0.45 + 0.1 * p.st.dnk) + (p.fire ? 1 : 0);
 export const jumpV = (p) => Math.sqrt(2 * TUNE.gravity * TUNE.jumpHeight * (0.8 + 0.035 * p.st.blk));
+// Heittohyppy: syväkyykystä ponnistetaan korkeammalle
+const shotV = (p) => jumpV(p) * (p.moves?.shot === 'squat' ? 1.12 : 1);
 // Yksikätinen kuljettaja: vahvalle puolelle vähän nopeampi, heikolle selvästi hitaampi
 export const strongY = (s, p) => (p.moves?.hand === 'R' ? -1 : 1) * sideOf(s, p.team); // vahvan puolen suunta y-akselilla
+// Tankki: liikemäärä (mom 0–1) kasvaa pallon kanssa edetessä; hidas lähtö, luja loppuvauhti
+const tankSpeed = (p) => 0.82 + 0.26 * (p.mom || 0);
+export const pivotReady = (s, p) => p.moves?.post === 'pivot' && s.ball.owner === p.i && distHoop(s, p) < PIVOT.range;
 const handSpeed = (s, p, my) => { const k = my * strongY(s, p); return 1 + (k > 0 ? 0.05 : 0.18) * k; };
 export function nearestOpp(s, p) {
   let b = null, bd = 99;
@@ -43,7 +50,7 @@ export function newGame({ stats, moves = [], seed = 1, human = 0, level = 1 }) {
     p: [], ev: [],
   };
   for (let i = 0; i < 4; i++) s.p.push({
-    i, team: i >> 1, st: stats[i], moves: { ...moves[i] }, trickCd: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: 1,
+    i, team: i >> 1, st: stats[i], moves: { ...moves[i] }, trickCd: 0, mom: 0, seal: 0, bumpCd: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: 1,
     state: 'move', t: 0, turbo: 1, tired: 0, cd: 0, grace: 0, streak: 0, fire: 0, fireN: 0,
     held: {}, buf: { shoot: 0, pass: 0, special: 0 }, ai: { think: 0, tx: 0, ty: 4, spot: 0, rel: 0, react: 0 },
     box: { pts: 0, dunk: 0, three: 0, blk: 0, stl: 0, shove: 0, fga: 0, fgm: 0 },
@@ -102,11 +109,15 @@ function startShot(s, p, inp) {
     emit(s, 'jump', { i: p.i });
     return;
   }
+  if (p.moves?.shot === 'squat') { setState(p, 'dip'); return; }
+  jumpShot(s, p);
+}
+function jumpShot(s, p) {
   setState(p, 'shot');
-  p.vz = jumpV(p); p.vx *= 0.35; p.vy *= 0.35;
+  p.vz = shotV(p); p.vx *= 0.35; p.vy *= 0.35;
   emit(s, 'jump', { i: p.i });
 }
-export const apexT = (p) => jumpV(p) / TUNE.gravity;
+export const apexT = (p) => shotV(p) / TUNE.gravity;
 
 function startDunk(s, p, d, alley) {
   setState(p, 'dunk');
@@ -116,7 +127,7 @@ function startDunk(s, p, d, alley) {
   p.dk = {
     T: 0.5 + 0.42 * far + 0.12 * (TUNE.dunkHeight - 1), x0: p.x, y0: p.y, z0: p.z, x1: side * (C.hoopX - 0.62), y1: C.hoopY - 0.45,
     peak: (0.55 + 1.35 * far + 0.05 * p.st.dnk + (p.fire ? 0.7 : 0)) * TUNE.dunkHeight,
-    kind: alley || p.moves?.finish === 2 ? 'twohand' : kinds[(rnd(s) * kinds.length) | 0], alley: !!alley, tried: 0, far,
+    kind: alley || [2, 'power'].includes(p.moves?.finish) ? 'twohand' : kinds[(rnd(s) * kinds.length) | 0], alley: !!alley, tried: 0, far,
   };
   p.face = side;
   p.turbo = Math.max(0, p.turbo - 0.12);
@@ -131,6 +142,8 @@ function shotChance(s, p, d, q, layup) {
   if (!layup) c += (q - 0.5) * 2 * TUNE.timingWeight;
   const o = nearestOpp(s, p);
   if (o.d < 1.9 && o.p.state !== 'fallen') c -= (1.9 - o.d) * (o.p.z > 0.3 ? 0.3 : 0.14) * (layup ? 0.7 : 1);
+  if (layup && p.moves?.finish === 'hook') c += 0.07;
+  if (p.seal > 0) c += o.d < 1.9 && o.p.state !== 'fallen' ? (1.9 - o.d) * 0.1 : 0; // pivotin jälkeen puolustaja on selän takana
   if (p.fire) c += 0.3;
   c += clamp((s.score[1 - p.team] - s.score[p.team]) * 0.008, -0.07, 0.07); // tasoittaa karkaavia pelejä
   if (s.human >= 0 && p.team !== s.human) c += [-0.12, -0.03, 0.05][s.level];
@@ -139,15 +152,17 @@ function shotChance(s, p, d, q, layup) {
 function release(s, p, q, layup) {
   const h = hoopX(s, p.team), d = distHoop(s, p), b = s.ball;
   const three = isThree(s, p.x, p.y, p.team);
+  const hook = layup && p.moves?.finish === 'hook';
   const make = rnd(s) < shotChance(s, p, d, q, layup);
   b.x = p.x + p.face * 0.22; b.y = p.y; b.z = p.z + REACH + 0.1;
+  if (hook) { b.x += p.face * 0.25; b.z -= 0.35; }
   let tx = h, ty = C.hoopY;
   if (!make) {
     const a = rr(s, 0, 6.28), o = rr(s, 0.3, 0.5) + Math.max(0, d - 8) * 0.06;
     tx += Math.cos(a) * o; ty += Math.sin(a) * o;
   }
   const dist = hyp(tx - b.x, ty - b.y);
-  const top = Math.max(C.rimZ, b.z) + (layup ? 0.35 : 0.75 + dist * 0.17);
+  const top = Math.max(C.rimZ, b.z) + (hook ? 0.95 : layup ? 0.35 : 0.75 + dist * 0.17);
   const vz = Math.sqrt(2 * BG * (top - b.z)), T = vz / BG + Math.sqrt((2 * (top - C.rimZ)) / BG);
   Object.assign(b, { state: 'shot', owner: -1, vx: (tx - b.x) / T, vy: (ty - b.y) / T, vz, age: 0, sure: make, by: p.i, pts: three ? 3 : 2, kind: layup ? 'layup' : 'jump', d, tried: 0, touched: false, fire: !!p.fire, q });
   p.box.fga++;
@@ -168,7 +183,7 @@ function pass(s, p, inp) {
     startDunk(s, m, md, true);
     b.x0 = b.x; b.y0 = b.y; b.z0 = b.z; b.T = m.dk.T * 0.62;
   }
-  if (p.state === 'shot') { p.state = 'follow'; p.t = 0; } else if (p.state === 'move') { setState(p, 'passing'); }
+  if (p.state === 'shot') { p.state = 'follow'; p.t = 0; } else if (['move', 'dip', 'pivot'].includes(p.state)) { setState(p, 'passing'); }
   p.cd = 0.15;
   if (p.team === s.human) s.ctrl = m.i;
   emit(s, 'pass', { i: p.i, alley });
@@ -187,11 +202,11 @@ function steal(s, p) {
   emit(s, 'swipe', { i: p.i });
   if (o.state === 'spin') { setState(p, 'fallen'); p.dur = 0.9; p.vx = p.vy = 0; emit(s, 'ankle', { i: p.i, by: o.i }); return; }
   if (o.grace > 0) return;
-  if (p.moves?.trick === 'thumb' && !p.trickCd && o.state === 'move' && tight(s, o)) {
-    p.trickCd = 35;
-    if (rnd(s) < 0.85 * (s.human >= 0 && p.team !== s.human ? [0.4, 0.7, 1][s.level] : 1)) return thumb(s, p, o);
+  if (thumbReady(s, p) === 2) { // ihmisellä kikka onnistuu aina, kun nappi näyttää peukaloa
+    p.trickCd = THUMB.cd;
+    if (p.team === s.human || rnd(s) < (s.human >= 0 ? [0.35, 0.6, 0.85][s.level] : 0.85)) return thumb(s, p, o);
   }
-  let c = TUNE.stealChance + (p.st.stl - 5) * 0.035 - (o.st.spd - 5) * 0.01;
+  let c = TUNE.stealChance + (p.st.stl - 5) * 0.035 - (o.st.spd - 5) * 0.01 - (o.state === 'pivot' ? 0.08 : 0);
   if (s.human >= 0 && p.team !== s.human) c *= [0.4, 0.7, 1][s.level];
   if (rnd(s) < c) {
     p.box.stl++;
@@ -202,12 +217,55 @@ function steal(s, p) {
 }
 // tiukka paikka: vastustaja lähellä koria, heittokello lopussa tai ottelu ratkeamassa
 const tight = (s, o) => distHoop(s, o) < 4.5 || s.shotClock < 5 || (s.q >= 4 && s.clock < 20);
+// Kikan vaiheet pelin ajassa (sekunteja). Näyttö hidastaa ne: main.js.
+export const THUMB = { aim: 0.2, hit: 0.32, end: 0.72, cd: 20, reach: 1.35 };
+// 0 = ei käytössä, 1 = muuten valmis mutta liian kaukana, 2 = toimii nyt
+export function thumbReady(s, p) {
+  const b = s.ball;
+  if (p.moves?.trick !== 'thumb' || p.trickCd > 0 || p.state === 'fallen' || s.phase !== 'live' || b.state !== 'held') return 0;
+  const o = s.p[b.owner];
+  if (o.team === p.team || o.state !== 'move' || o.z > 0 || o.grace > 0 || !tight(s, o)) return 0;
+  return hyp(o.x - p.x, o.y - p.y) <= THUMB.reach ? 2 : 1;
+}
 function thumb(s, p, o) { // peukalo shortsien vyötäröön: vastustaja pomppaa ja pallo irtoaa
-  setState(p, 'thumb'); p.vx = p.vy = 0;
-  setState(o, 'poked'); o.vx = p.face * 1.2; o.vy = 0; o.vz = 4.2; o.face = -p.face; o.cd = 0.4;
-  p.box.stl++;
-  loose(s, -p.face * 1.6, rr(s, -1, 1), 5.5); s.ball.z = 1.2;
-  emit(s, 'thumb', { i: p.i, to: o.i });
+  setState(p, 'thumb'); p.vx = p.vy = 0; p.on = o.i;
+  setState(o, 'poked'); o.vx = o.vy = 0; o.dur = 0.5; o.face = p.face; // ei huomaa vielä mitään
+  emit(s, 'thumbgo', { i: p.i, to: o.i });
+}
+function thumbStep(s, p) {
+  const o = s.p[p.on], was = p.t - DT;
+  if (p.t < THUMB.hit) { // hivuttautuu selän taakse sopivalle etäisyydelle
+    p.vx = p.vy = 0;
+    if (o.state === 'poked') { p.x += (o.x - p.face * (p.t < THUMB.aim ? 1.3 : 0.8) - p.x) * 0.35; p.y += (o.y - 0.14 - p.y) * 0.25; }
+  } else if (was < THUMB.hit && o.state === 'poked' && s.ball.owner === o.i) {
+    setState(o, 'poked'); o.dur = 0.42; o.vx = p.face * 1.4; o.vz = 4.2; o.cd = 0.4;
+    p.box.stl++;
+    loose(s, -p.face * 1.8, rr(s, -1, 1), 5.5); s.ball.z = 1.4;
+    emit(s, 'thumb', { i: p.i, to: o.i });
+  }
+}
+// Pivot: tukijalka pysyy paikallaan, jokainen tömähdys työntää lähipuolustajia lantiolla ja vie askeleen korille
+function pivotStep(s, p) {
+  const n = Math.floor(p.t / PIVOT.stomp + 1e-6), was = Math.floor((p.t - DT) / PIVOT.stomp + 1e-6);
+  if (n === was || n > 3) return;
+  const dx = hoopX(s, p.team) - sideOf(s, p.team) * 0.5 - p.x, dy = C.hoopY - p.y, d = hyp(dx, dy) || 1, k = d > 0.9 ? 2.6 : 0;
+  p.vx = (dx / d) * k; p.vy = (dy / d) * k;
+  let hit = 0;
+  for (const o of s.p) {
+    if (o.team === p.team || o.state === 'fallen' || o.z > 0.5) continue;
+    const ox = o.x - p.x, oy = o.y - p.y, m = hyp(ox, oy); if (m > 1.15) continue;
+    const pow = clamp(4.6 + (p.st.pwr - o.st.pwr) * 0.25, 3, 7);
+    o.vx = (m > 0.01 ? ox / m : -p.face) * pow; o.vy = (m > 0.01 ? oy / m : 0) * pow * 0.8;
+    if (['move', 'steal', 'shove'].includes(o.state)) setState(o, 'bumped');
+    hit = 1;
+  }
+  emit(s, 'stomp', { i: p.i, n, hit });
+}
+function bump(s, p, o) { // tankki jyrää puolustajan tieltään
+  const side = Math.sign(o.y - p.y) || (rnd(s) < 0.5 ? -1 : 1), v = hyp(p.vx, p.vy);
+  setState(o, 'bumped'); o.vx = p.vx * 0.55; o.vy = side * (2.4 + 0.35 * v); o.face = Math.sign(p.x - o.x) || o.face;
+  p.mom *= 0.45; p.bumpCd = 2;
+  emit(s, 'bump', { i: p.i, to: o.i });
 }
 function shove(s, p) {
   setState(p, 'shove'); p.hit = 0; p.cd = 0.6;
@@ -243,7 +301,11 @@ function score(s, p, pts, kind) {
 /* ---------- pelaajat ---------- */
 function stepPlayer(s, p, inp) {
   const b = s.ball, has = b.owner === p.i, air = p.z > 0 || p.vz > 0;
-  p.t += DT; p.cd = Math.max(0, p.cd - DT); p.grace = Math.max(0, p.grace - DT); p.trickCd = Math.max(0, (p.trickCd || 0) - DT);
+  p.t += DT; p.cd = Math.max(0, p.cd - DT); p.grace = Math.max(0, p.grace - DT); p.trickCd = Math.max(0, (p.trickCd || 0) - DT); p.seal = Math.max(0, (p.seal || 0) - DT); p.bumpCd = Math.max(0, (p.bumpCd || 0) - DT);
+  if (p.moves?.drive === 'tank') { // liikemäärä karttuu juostessa ja katoaa pysähtyessä tai jyrkässä käännöksessä
+    const v = hyp(p.vx, p.vy), go = has && p.state === 'move' && !air && v > 2 && p.vx * (inp.x || 0) + p.vy * (inp.y || 0) > 0;
+    p.mom = clamp((p.mom || 0) + (go ? 0.65 : -2.5) * DT, 0, 1);
+  }
   for (const k of ['shoot', 'pass', 'special']) {
     if (inp[k] && !p.held[k]) p.buf[k] = 0.16; else p.buf[k] = Math.max(0, p.buf[k] - DT);
     p.held[k] = !!inp[k];
@@ -272,6 +334,7 @@ function stepPlayer(s, p, inp) {
       if (has) {
         if (press('shoot')) { startShot(s, p, inp); ctl = 0; break; }
         if (press('pass')) { if (pass(s, p, inp)) break; }
+        if (pivotReady(s, p) && !p.cd && press('special')) { setState(p, 'pivot'); p.vx = p.vy = 0; p.face = sideOf(s, p.team); emit(s, 'pivot', { i: p.i }); break; }
         if (press('special') && !p.cd) {
           setState(p, 'spin'); p.cd = 0.75; if (!p.fire) p.turbo = Math.max(0, p.turbo - 0.1);
           const dx = moving ? mx : p.face, dy = moving ? my : 0;
@@ -281,12 +344,26 @@ function stepPlayer(s, p, inp) {
         if (press('shoot')) { setState(p, 'block'); p.vz = jumpV(p) * 1.04; emit(s, 'jump', { i: p.i }); break; }
         if (press('pass') && !p.cd) {
           const mate = b.state === 'held' && b.owner === mateOf(p.i);
-          if (!mate) { if (inp.turbo && (p.turbo > 0.15 || p.fire)) shove(s, p); else steal(s, p); }
+          if (!mate) { if (inp.turbo && (p.turbo > 0.15 || p.fire) && !(p.team === s.human && thumbReady(s, p) === 2)) shove(s, p); else steal(s, p); }
         }
         if (press('special') && s.ctrl === p.i && p.team === s.human) {
           s.ctrl = mateOf(p.i); s.p[s.ctrl].held = { ...p.held }; emit(s, 'switch', { i: s.ctrl });
         }
       }
+      break;
+    case 'pivot': // pallo on riistettävissä ja töytäisy keskeyttää
+      ctl = 0; p.vx *= 0.86; p.vy *= 0.86;
+      if (!has) { setState(p, 'move'); break; }
+      if (press('pass') && pass(s, p, inp)) break;
+      pivotStep(s, p);
+      if (p.t >= PIVOT.end) { setState(p, 'move'); p.cd = 0.9; p.seal = PIVOT.seal; if (canPlay && (inp.shoot || p.buf.shoot > 0)) { p.buf.shoot = 0; startShot(s, p, inp); } }
+      break;
+    case 'bumped': ctl = 0.12; p.vx *= 0.9; p.vy *= 0.9; if (p.t > 0.32) setState(p, 'move'); break;
+    case 'dip': // syväkyykky, pallo on yhä riistettävissä
+      ctl = 0; p.vx *= 0.88; p.vy *= 0.88;
+      if (!has) { setState(p, 'move'); break; }
+      if (press('pass') && pass(s, p, inp)) break;
+      if (p.t >= DIP_T) jumpShot(s, p);
       break;
     case 'shot': {
       ctl = 0.05;
@@ -302,13 +379,13 @@ function stepPlayer(s, p, inp) {
     case 'layup':
       ctl = 0;
       if (!has) { p.state = 'follow'; break; }
-      if (p.t > 0.3) release(s, p, 0.5, true);
+      if (p.t > (p.moves?.finish === 'hook' ? HOOK_T : 0.3)) release(s, p, 0.5, true);
       break;
     case 'follow': ctl = 0.1; if (p.z <= 0 && p.vz <= 0) setState(p, 'move'); break;
     case 'passing': ctl = 0.75; if (p.t > 0.18) p.state = 'move'; break;
     case 'steal': ctl = 0.6; if (p.t > 0.24) p.state = 'move'; break;
-    case 'thumb': ctl = 0.1; if (p.t > 0.58) p.state = 'move'; break;
-    case 'poked': ctl = 0; if (p.t > 0.55 && p.z <= 0) { setState(p, 'move'); p.grace = 0.4; } break;
+    case 'thumb': ctl = 0; thumbStep(s, p); if (p.t > THUMB.end) p.state = 'move'; break;
+    case 'poked': ctl = 0; if (p.t > p.dur && p.z <= 0) { setState(p, 'move'); p.grace = 0.4; } break;
     case 'spin': ctl = 0.25; if (p.t > 0.34) p.state = 'move'; break;
     case 'block': ctl = 0.2; if (p.z <= 0 && p.vz <= 0) { setState(p, 'move'); p.cd = 0.12; } break;
     case 'shove':
@@ -320,6 +397,9 @@ function stepPlayer(s, p, inp) {
           if (o.state === 'spin') { emit(s, 'ankle', { i: p.i, by: o.i }); setState(p, 'fallen'); p.dur = 0.9; break; }
           const pow = clamp((0.75 + (p.st.pwr - o.st.pwr) * 0.05 + (p.fire ? 0.3 : 0)) * TUNE.shovePower, 0.45, 2);
           p.box.shove++;
+          if (o.moves?.drive === 'tank' && b.owner === o.i && o.state === 'move' && rnd(s) < 0.25 + 0.3 * (o.mom || 0)) { // kuin seinään: töytäisijä kimpoaa itse
+            const dx = p.x - o.x || -p.face; setState(p, 'bumped'); p.vx = Math.sign(dx) * 5; p.vy = 0; emit(s, 'bump', { i: o.i, to: p.i, wall: true }); return;
+          }
           if (b.owner === o.i) { loose(s, p.vx * 0.35 + rr(s, -2, 2), rr(s, -3, 3), 4.2); Object.assign(b, { x: o.x, y: o.y, z: 1.2 }); }
           knock(s, o, p.vx, p.vy, pow);
           p.vx *= 0.25; p.vy *= 0.25;
@@ -339,8 +419,8 @@ function stepPlayer(s, p, inp) {
 
   // liike
   if (p.state !== 'shove') {
-    const sp = (turbo ? TUNE.turboSpeed : TUNE.runSpeed) * (0.86 + 0.028 * p.st.spd) * (has ? 0.95 : 1) * (has && p.moves?.hand ? handSpeed(s, p, my) : 1);
-    const a = TUNE.accel * ctl * DT;
+    const sp = (turbo ? TUNE.turboSpeed : TUNE.runSpeed) * (0.86 + 0.028 * p.st.spd) * (has ? 0.95 : 1) * (has && p.moves?.hand ? handSpeed(s, p, my) : 1) * (has && p.moves?.drive === 'tank' ? tankSpeed(p) : 1);
+    const a = TUNE.accel * ctl * DT * (has && p.moves?.drive === 'tank' ? 0.42 : 1);
     if (ctl > 0) {
       const tx = moving ? mx * sp : 0, ty = moving ? my * sp * 0.82 : 0;
       const dx = tx - p.vx, dy = ty - p.vy, dm = hyp(dx, dy);
@@ -372,7 +452,7 @@ function stepDunk(s, p) {
     if (o.team === p.team || o.state !== 'block' || (k.tried >> o.i) & 1) continue;
     if (u > 0.3 && u < 0.97 && o.z > 0.3 && hyp(o.x - p.x, o.y - p.y) < 1.05) {
       k.tried |= 1 << o.i;
-      const c = (0.36 + (o.st.blk - p.st.dnk) * 0.045 - (p.fire ? 0.2 : 0)) * (TUNE.blockChance / 0.75);
+      const c = (0.36 + (o.st.blk - p.st.dnk) * 0.045 - (p.fire ? 0.2 : 0) - (p.seal > 0 ? 0.12 : 0)) * (TUNE.blockChance / 0.75);
       if (rnd(s) < c) {
         loose(s, -p.face * rr(s, 3, 6), rr(s, -3, 3), 3.5); b.z = p.z + REACH;
         o.box.blk++; p.streak = p.fire ? p.streak : 0; p.box.fga++;
@@ -399,7 +479,7 @@ function stepBall(s) {
   const b = s.ball; b.age += DT;
   if (b.state === 'held') {
     const p = s.p[b.owner];
-    b.x = p.x + p.face * 0.4; b.y = p.y - 0.02; b.z = p.z + (p.state === 'move' || p.state === 'spin' ? 0.9 : REACH);
+    b.x = p.x + p.face * 0.4; b.y = p.y - 0.02; b.z = p.z + (p.state === 'move' || p.state === 'spin' || p.state === 'dip' ? 0.9 : p.state === 'pivot' ? 1.25 : REACH);
     return;
   }
   if (b.state === 'pass') {
@@ -488,7 +568,7 @@ function stepBall(s) {
       if (o.team === shooter.team || o.state !== 'block' || (b.tried >> o.i) & 1) continue;
       if (hyp(o.x + o.face * 0.25 - b.x, o.y - b.y, o.z + 2.4 - b.z) < 0.72) {
         b.tried |= 1 << o.i;
-        if (rnd(s) < TUNE.blockChance + (o.st.blk - 6) * 0.04) {
+        if (rnd(s) < TUNE.blockChance + (o.st.blk - 6) * 0.04 - (shooter.seal > 0 ? 0.25 : 0)) {
           o.box.blk++; emit(s, 'block', { i: o.i, on: shooter.i });
           if (!shooter.fire) shooter.streak = 0;
           const k = o.face || 1; loose(s, k * rr(s, 3, 6.5), rr(s, -3, 3), rr(s, 1, 4)); return;
@@ -539,6 +619,15 @@ export function step(s, inputs) {
     const a = s.p[i], c = s.p[j];
     if (a.z > 0.4 || c.z > 0.4 || a.state === 'fallen' || c.state === 'fallen' || a.state === 'spin' || c.state === 'spin' || a.state === 'dunk' || c.state === 'dunk') continue;
     const dx = c.x - a.x, dy = c.y - a.y, d = hyp(dx, dy), r = 0.7;
+    if (a.team !== c.team && d < 0.85 && d > 0.001) { // tankki ei pysähdy puolustajaan
+      const T = [a, c].find((p) => p.moves?.drive === 'tank' && s.ball.owner === p.i && (p.state === 'move' || p.state === 'pivot')), o = T === a ? c : a;
+      if (T) {
+        const ox = o.x - T.x, oy = o.y - T.y, ahead = ox * T.vx + oy * T.vy > 0;
+        if (T.state === 'move' && ahead && T.mom > 0.5 && !T.bumpCd && ['move', 'steal'].includes(o.state) && s.phase === 'live') bump(s, T, o);
+        const k = Math.min(0.06, (0.85 - d) * 0.5) / d; o.x = clamp(o.x + ox * k, -C.hl - 0.2, C.hl + 0.2); o.y = clamp(o.y + oy * k, 0.15, C.d - 0.1);
+        continue;
+      }
+    }
     if (d < r && d > 0.001) { const k = ((r - d) / d) * 0.25; a.x -= dx * k; a.y -= dy * k; c.x += dx * k; c.y += dy * k; }
   }
   stepBall(s);
@@ -559,7 +648,7 @@ export function step(s, inputs) {
     if (s.clock > 0 && s.clock < 5 && Math.ceil(was) !== Math.ceil(s.clock)) emit(s, 'tick');
     if (was > 0 && s.clock <= 0) emit(s, 'buzzer');
     if (b.state === 'held') s.shotClock -= DT;
-    const inAir = b.state === 'shot' || (b.state === 'held' && ['dunk', 'layup', 'shot'].includes(s.p[b.owner].state)) || (b.state === 'pass' && b.alley);
+    const inAir = b.state === 'shot' || (b.state === 'held' && ['dunk', 'layup', 'shot', 'dip'].includes(s.p[b.owner].state)) || (b.state === 'pass' && b.alley);
     if (s.clock <= 0 && !inAir) return endPeriod(s);
     if (s.shotClock <= 0 && b.state === 'held' && !inAir) {
       const t = 1 - s.p[b.owner].team; emit(s, 'violation', { team: t });

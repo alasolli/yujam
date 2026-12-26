@@ -1,6 +1,7 @@
 // Hahmojen piirto. Hahmo on nivelnukke: asento (pose) on joukko lukuja, joita voi sekoittaa
 // toisiinsa, ja ulkonäkö tulee characters.js:n parametreista. Yksikkö on metri, y alaspäin, jalat nollassa.
 // Pää on erillinen kuva, joten sen tilalle voi myöhemmin vaihtaa piirretyn karikatyyrin (look.headImg).
+import { HOOK_T, PIVOT } from './sim.js';
 const INK = '#1b1310';
 const TAU = Math.PI * 2;
 
@@ -31,11 +32,12 @@ function drawHead(L, expr) {
   const c = document.createElement('canvas'); c.width = c.height = HS;
   const g = c.getContext('2d'); g.translate(HS / 2, HS / 2); g.scale(HU, HU);
   g.lineJoin = g.lineCap = 'round';
-  const w = 0.88 * L.faceW, h = 1.02 * L.faceH, k = 0.17, lw = 0.075, V = L.hairVol;
+  const w = 0.88 * L.faceW, h = 1.02 * L.faceH, k = L.fine ? 0.08 : 0.17, lw = 0.075, V = L.hairVol;
   const skin = L.skin, dk = shade(skin, -0.24), lt = shade(skin, 0.18), hc = L.hairCol, hd = shade(hc, -0.35), hl = shade(hc, 0.2);
   const ink = (l = lw) => { g.lineWidth = l; g.strokeStyle = INK; g.stroke(); };
   const chinY = h * (0.98 + L.chin * 0.45), ck = 1 + L.cheeks * 0.12;
-  const face = [[0.02, -h * 1.06], [w * 0.7, -h * 0.88], [w, -h * 0.25], [w * 0.97 * ck, h * 0.22], [w * (L.jaw + 0.08), h * 0.7], [w * 0.36 + 0.08, chinY], [-w * 0.16 + 0.08, chinY], [-w * (L.jaw - 0.02), h * 0.72], [-w * 0.98 * ck, h * 0.2], [-w, -h * 0.25], [-w * 0.7, -h * 0.88]];
+  const q = L.chinW; // kulmikas leuka: leukakulmat alemmas ja kärki leveäksi
+  const face = [[0.02, -h * 1.06], [w * 0.7, -h * 0.88], [w, -h * 0.25], [w * 0.97 * ck, h * 0.22], [w * (L.jaw + 0.08), h * (0.7 + 0.03 * q)], [w * (0.36 + 0.2 * q) + 0.08, chinY], [-w * (0.16 + 0.26 * q) + 0.08, chinY], [-w * (L.jaw - 0.02), h * (0.72 + 0.03 * q)], [-w * 0.98 * ck, h * 0.2], [-w, -h * 0.25], [-w * 0.7, -h * 0.88]];
 
   // takahiukset
   g.fillStyle = hc;
@@ -67,6 +69,21 @@ function drawHead(L, expr) {
     g.beginPath(); g.moveTo(-w * 1.1, h * 0.05); g.lineTo(-w * 0.8, h * 0.12); g.quadraticCurveTo(-w * 0.6, h * 0.5, -0.12, h * 0.43);
     g.quadraticCurveTo(k + 0.1, h * 0.34, 0.55, h * 0.43); g.quadraticCurveTo(w * 0.9, h * 0.45, w * 0.93, h * 0.12); g.lineTo(2, 0.1); g.lineTo(2, 2); g.lineTo(-2, 2); g.lineTo(-2, 0); g.fill(); g.globalAlpha = 1;
   }
+  if (L.beard === 'chin') { // vaalea leukaparta ja ohuet viikset
+    const cx = k - 0.02, m0 = h * 0.63; g.fillStyle = bc; g.globalAlpha = L.beardA;
+    smooth(g, [[cx - 0.3, m0 + 0.13], [cx, m0 + 0.19], [cx + 0.3, m0 + 0.12], [cx + 0.38, chinY], [cx, chinY + 0.2], [cx - 0.4, chinY]]); g.fill();
+    g.globalAlpha = L.beardA * 0.5; smooth(g, [[cx - 0.36, m0 - 0.0], [cx - 0.2, m0 - 0.16], [cx + 0.06, m0 - 0.19], [cx + 0.3, m0 - 0.16], [cx + 0.42, m0 - 0.01], [cx + 0.05, m0 - 0.08]]); g.fill();
+    g.globalAlpha = 0.8; g.lineWidth = 0.022; for (const [c2, o] of [[shade(bc, -0.35), 0], [shade(bc, 0.35), 0.035]]) { g.strokeStyle = c2; g.beginPath(); for (let r = 0; r < 2; r++) for (let i = -3; i <= 3; i++) { const x = cx + i * 0.08 + o + r * 0.04, y = m0 + 0.24 + r * 0.1; g.moveTo(x, y); g.lineTo(x - 0.01, y + 0.07); } g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  if (L.beard === 'circle') { // lyhyt harmahtava ympärysparta: viikset, suupielet ja leuka
+    const cx = k - 0.01, m0 = h * 0.63, W1 = 0.5;
+    g.fillStyle = bc; g.globalAlpha = L.beardA; g.beginPath(); g.moveTo(cx - W1 * 0.55, m0 - 0.2); g.quadraticCurveTo(cx, m0 - 0.27, cx + W1 * 0.6, m0 - 0.2);
+    g.quadraticCurveTo(cx + W1 * 1.1, m0 - 0.1, cx + W1 * 1.02, m0 + 0.18); g.lineTo(cx + W1 * 0.98, 2); g.lineTo(cx - W1 * 1.05, 2); g.lineTo(cx - W1 * 1.05, m0 + 0.18); g.quadraticCurveTo(cx - W1 * 1.1, m0 - 0.1, cx - W1 * 0.55, m0 - 0.2); g.fill();
+    g.lineWidth = 0.024; for (const [c2, o] of [[shade(bc, 0.45), 0], [shade(bc, -0.35), 0.035]]) { g.strokeStyle = c2; g.beginPath(); for (let r = 0; r < 3; r++) for (let i = -5; i <= 5; i++) { const x = cx + i * 0.082 + o + (r % 2) * 0.04, y = m0 + 0.2 + r * 0.11 + o; g.moveTo(x, y); g.lineTo(x - 0.012, y + 0.06); } for (let i = -4; i <= 4; i++) { const x = cx + i * 0.09 + o; g.moveTo(x, m0 - 0.19 + Math.abs(i) * 0.012); g.lineTo(x + i * 0.006, m0 - 0.13 + Math.abs(i) * 0.012); } g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  if (L.cleft) { g.strokeStyle = shade(skin, -0.42); g.lineWidth = 0.04; g.beginPath(); g.moveTo(k + 0.02, chinY - 0.19); g.quadraticCurveTo(k + 0.045, chinY - 0.12, k + 0.02, chinY - 0.05); g.stroke(); }
   g.restore();
   smooth(g, face); ink(0.085);
 
@@ -82,6 +99,18 @@ function drawHead(L, expr) {
   } else if (expr === 'effort') {
     g.fillStyle = '#fff'; g.beginPath(); g.roundRect(mx - mw * 0.85, my - 0.09, mw * 1.7, 0.21, 0.08); g.fill(); ink(0.055);
     g.lineWidth = 0.025; g.beginPath(); g.moveTo(mx - mw * 0.8, my + 0.015); g.lineTo(mx + mw * 0.8, my + 0.015); for (const q of [-0.4, 0, 0.4]) { g.moveTo(mx + q * mw, my - 0.08); g.lineTo(mx + q * mw, my + 0.11); } g.stroke();
+  } else if (L.fine && expr === 'calm') { // tarkemmin piirretyt suljetut huulet
+    const c = L.smirk === 1 ? [0.05, -0.07] : L.smirk === 3 ? [0.035, 0.03] : [-0.05, -0.07], lc = shade(skin, -0.2), ld = 0.12 * (0.7 + L.lips);
+    g.fillStyle = '#c9776a'; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(mx - mw, my + c[0]); g.quadraticCurveTo(mx - mw * 0.3, my - 0.07, mx - 0.03, my - 0.035); g.quadraticCurveTo(mx + mw * 0.3, my - 0.075, mx + mw, my + c[1]); g.quadraticCurveTo(mx + mw * 0.4, my + ld, mx, my + ld * 0.96); g.quadraticCurveTo(mx - mw * 0.5, my + ld, mx - mw, my + c[0]); g.fill(); g.globalAlpha = 1;
+    g.beginPath(); g.moveTo(mx - mw * 1.06, my + c[0] - 0.01); g.quadraticCurveTo(mx - mw * 0.4, my + 0.045, mx, my + 0.02); g.quadraticCurveTo(mx + mw * 0.4, my + 0.045, mx + mw * 1.06, my + c[1] - 0.01); ink(0.045);
+    g.strokeStyle = lc; g.lineWidth = 0.035; g.beginPath(); g.moveTo(mx - mw * 1.12, my + c[0] - 0.06); g.quadraticCurveTo(mx - mw * 1.24, my + c[0], mx - mw * 1.12, my + c[0] + 0.06); g.moveTo(mx + mw * 1.12, my + c[1] - 0.06); g.quadraticCurveTo(mx + mw * 1.24, my + c[1], mx + mw * 1.12, my + c[1] + 0.06); g.stroke();
+  } else if (L.smirk === 2 && expr === 'calm') { // lempeä suljettu hymy
+    g.strokeStyle = shade(skin, -0.2); g.lineWidth = 0.08; g.beginPath(); g.moveTo(mx - mw * 0.5, my + 0.1); g.quadraticCurveTo(mx, my + 0.17, mx + mw * 0.5, my + 0.09); g.stroke();
+    g.beginPath(); g.moveTo(mx - mw * 0.95, my - 0.05); g.quadraticCurveTo(mx - mw * 0.5, my + 0.05, mx, my + 0.04); g.quadraticCurveTo(mx + mw * 0.5, my + 0.05, mx + mw * 0.95, my - 0.07); ink(0.055);
+    g.strokeStyle = lip; g.lineWidth = 0.03; g.beginPath(); g.moveTo(mx - mw * 1.0, my - 0.12); g.quadraticCurveTo(mx - mw * 1.15, my - 0.05, mx - mw * 1.02, my + 0.03); g.moveTo(mx + mw * 1.0, my - 0.14); g.quadraticCurveTo(mx + mw * 1.15, my - 0.07, mx + mw * 1.02, my + 0.01); g.stroke();
+  } else if (L.smirk && expr === 'calm') { // vino hymy
+    g.beginPath(); g.moveTo(mx - mw * 0.85, my + 0.05); g.quadraticCurveTo(mx + 0.02, my + 0.06, mx + mw * 0.95, my - 0.08); ink(0.06);
+    g.strokeStyle = lip; g.lineWidth = 0.035; g.beginPath(); g.moveTo(mx + mw * 0.98, my - 0.2); g.quadraticCurveTo(mx + mw * 1.2, my - 0.1, mx + mw * 1.08, my + 0.02); g.moveTo(mx - mw * 0.35, my + 0.17); g.quadraticCurveTo(mx, my + 0.21, mx + mw * 0.4, my + 0.14); g.stroke();
   } else {
     const b = expr === 'sad' ? -0.16 : 0.07;
     g.strokeStyle = lip; g.lineWidth = 0.07 + 0.09 * L.lips; g.beginPath(); g.moveTo(mx - mw * 0.6, my + 0.06 - b * 0.2); g.quadraticCurveTo(mx, my + 0.06 + b, mx + mw * 0.6, my + 0.05 - b * 0.2); g.stroke();
@@ -98,15 +127,16 @@ function drawHead(L, expr) {
   }
   // silmät
   const ey = h * (-0.1 + L.eyeY), shut = expr === 'sad' ? 0.45 : expr === 'effort' ? 0.35 : expr === 'yell' ? 0 : L.lid;
+  if (L.fine) fineEyesNose(g, L, expr, { h, k, ey, skin }); else {
   for (const s of [-1, 1]) {
     const x = k + s * 0.37 * L.eyeGap, rx = 0.205 * L.eye * (s > 0 ? 0.88 : 1), ry = 0.235 * L.eye * (expr === 'yell' ? 1.15 : 1);
     g.fillStyle = '#fff'; ell(g, x, ey, rx, ry); g.fill();
     g.save(); g.clip(); g.fillStyle = L.eyeCol; ell(g, x + 0.06, ey + 0.02, 0.105, 0.115); g.fill(); g.fillStyle = '#0c0808'; ell(g, x + 0.07, ey + 0.02, 0.055, 0.06); g.fill(); g.fillStyle = '#fff'; ell(g, x + 0.1, ey - 0.04, 0.03, 0.03); g.fill();
-    g.fillStyle = shade(skin, -0.1); g.fillRect(x - 0.5, ey - ry - 0.05, 1, ry * 2 * shut + 0.05); g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(x - 0.5, ey - ry + ry * 2 * shut); g.lineTo(x + 0.5, ey - ry + ry * 2 * shut); g.stroke(); g.restore();
-    ell(g, x, ey, rx, ry); ink(0.05);
+    g.fillStyle = shade(skin, -0.1); g.fillRect(x - 0.5, ey - ry - 0.05, 1, ry * 2 * shut + 0.05); g.strokeStyle = INK; g.lineWidth = 0.05 * L.eyeLine; g.beginPath(); g.moveTo(x - 0.5, ey - ry + ry * 2 * shut); g.lineTo(x + 0.5, ey - ry + ry * 2 * shut); g.stroke(); g.restore();
+    ell(g, x, ey, rx, ry); ink(0.05 * L.eyeLine);
     // kulmakarva
     const bt = (L.browTilt + (expr === 'effort' ? 0.3 : expr === 'sad' ? -0.35 : expr === 'yell' ? -0.1 : 0)) * -s, by = ey - ry - 0.13 - (expr === 'happy' || expr === 'yell' ? 0.09 : 0);
-    g.strokeStyle = L.hair === 'mohawk' ? '#4a3524' : hd; g.lineWidth = 0.1 * L.brow; g.beginPath(); g.moveTo(x - 0.22, by - bt * 0.22); g.quadraticCurveTo(x, by - 0.07, x + 0.21, by + bt * 0.22); g.stroke();
+    g.strokeStyle = L.browCol || (L.hair === 'mohawk' ? '#4a3524' : hd); g.lineWidth = 0.1 * L.brow; g.beginPath(); g.moveTo(x - 0.22, by - bt * 0.22); g.quadraticCurveTo(x, by - 0.07, x + 0.21, by + bt * 0.22); g.stroke();
   }
   // nenä
   const nl = 0.2 * L.nose, nw = 0.17 * L.noseW, ny = h * (0.3 + L.noseY);
@@ -114,6 +144,7 @@ function drawHead(L, expr) {
   g.quadraticCurveTo(k + 0.1 + nl, ny + 0.13, k + 0.02, ny + 0.11); g.quadraticCurveTo(k - nw, ny + 0.13, k - nw * 0.95, ny - 0.02); g.quadraticCurveTo(k - 0.03, ny - 0.05, k + 0.0, ey + 0.1); g.fill();
   g.beginPath(); g.moveTo(k + 0.1, ey + 0.06); g.quadraticCurveTo(k + 0.1 + nl * 0.7, ny - 0.22, k + 0.08 + nl, ny - 0.02); g.quadraticCurveTo(k + 0.1 + nl, ny + 0.13, k + 0.02, ny + 0.11); g.quadraticCurveTo(k - nw, ny + 0.13, k - nw * 0.95, ny - 0.02); ink(0.055);
 
+  }
   // hiukset edessä
   g.fillStyle = hc;
   const line = -h * 0.5; // hiusraja
@@ -127,22 +158,67 @@ function drawHead(L, expr) {
     case 'long': cap(1.05, line - 0.05); ink(); strand([[-0.6, -h * 0.7, -0.4, -h * 1.15, 0.2, -h * 1.15], [-0.75, -h * 0.4, -0.7, -h * 0.9, -0.3, -h * 1.05]]); break;
     case 'bun': cap(1, line - 0.1); ink(); strand([[0.7, -h * 0.75, 0.1, -h * 1.12, -0.6, -h * 0.98], [0.5, -h * 0.65, 0, -h * 0.9, -0.75, -h * 0.75]]); break;
     case 'receding': smooth(g, [[-w * 1.06, h * 0.02], [-w * 1.12, -h * 0.5], [-w * 0.85, -h * 0.98], [-w * 0.5, -h * 1.12], [-w * 0.42, -h * 0.85], [-w * 0.68, -h * 0.5], [-w * 0.8, -h * 0.1]]); g.fill(); ink(0.06); g.strokeStyle = hc; g.lineWidth = 0.05; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(-0.35 + i * 0.05, -h * (1.1 - i * 0.03)); g.quadraticCurveTo(0.1, -h * (1.2 - i * 0.05), 0.5, -h * (1.0 - i * 0.04)); g.stroke(); } break;
+    case 'thin': { // korkea otsa, hiukset sivuilla ja päälaella; hairVol = tuuheus, fringe = ohut otsatupsu
+      const v = (V - 1) * 0.5, F = L.fringe, T = L.tuft; // tuft = päälaen töyhdön korkeus
+      if (T) { const tips = [[-0.2, 0.38, 0.0], [0.06, 0.52, 0.3], [0.3, 0.42, 0.6]]; for (const [c2, lw2] of [[INK, 0.15], [hc, 0.05]]) { g.strokeStyle = c2; g.lineWidth = lw2; g.beginPath(); for (const [x, up, tx] of tips) { g.moveTo(w * x, -h * (1.1 + v)); g.quadraticCurveTo(w * (x - 0.02), -h * (1.26 + v + T * up), w * tx, -h * (1.28 + v + T * up)); } g.stroke(); } }
+      if (!F) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); for (let i = 0; i <= 20; i++) { const a = -2.62 + i * 0.1; g.moveTo(Math.cos(a) * w * 1.04, Math.sin(a) * h * 1.12); g.lineTo(Math.cos(a + 0.03) * w * 1.1, Math.sin(a + 0.03) * h * 1.22); } g.stroke(); }
+      const out = [[-w * 1.03, h * 0.1], [-w * (1.12 + v), -h * 0.4], [-w * (0.94 + v), -h * (0.92 + v * 0.6)], ...(T ? [[-w * 0.7, -h * (1.07 + v)], [-w * 0.46, -h * (1.19 + v + T * 0.22)], [-w * 0.1, -h * (1.24 + v + T * 0.42)], [w * 0.22, -h * (1.25 + v + T * 0.46)], [w * 0.48, -h * (1.2 + v + T * 0.36)], [w * 0.62, -h * (1.1 + v + T * 0.12)], [w * 0.74, -h * (1.02 + v)]] : [[-w * 0.5, -h * (1.15 + v)], [w * 0.1, -h * (1.19 + v)], [w * 0.66, -h * (1.06 + v)]]), [w * (1.02 + v), -h * (0.7 + v * 0.5)], [w * (1.04 + v * 0.5), -h * 0.12]];
+      g.fillStyle = hc; smooth(g, [...out, [w * 0.95, -h * 0.2], [w * 0.88, -h * 0.62], [w * 0.62, -h * 0.95], [w * 0.3, -h * 1.0], [w * 0.02, -h * 0.94], [-w * 0.24, -h * 1.0], [-w * 0.62, -h * 0.86], [-w * 0.7, -h * 0.5], [-w * 0.84, -h * 0.06]]); g.fill();
+      g.beginPath(); g.moveTo(...out[0]); for (let i = 0; i < out.length - 1; i++) { const a = out[i - 1] || out[i], b = out[i], c = out[i + 1], d = out[i + 2] || c; g.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]); } ink(0.075);
+      g.strokeStyle = hd; g.lineWidth = 0.025; g.beginPath(); g.moveTo(-w * 0.84, -h * 0.06); g.quadraticCurveTo(-w * 0.62, -h * 0.55, -w * 0.62, -h * 0.84); g.moveTo(w * 0.95, -h * 0.2); g.quadraticCurveTo(w * 0.9, -h * 0.7, w * 0.62, -h * 0.93); g.stroke();
+      if (L.tuft) { g.lineWidth = 0.035; for (const [c2, o] of [[hl, 0], [hd, 0.07]]) { g.strokeStyle = c2; g.beginPath(); for (const x of [-0.26, -0.04, 0.18]) { g.moveTo(w * x + o, -h * (1.04 + v)); g.quadraticCurveTo(w * (x - 0.06) + o, -h * (1.16 + v + T * 0.2), w * (x + 0.16) + o, -h * (1.2 + v + T * 0.27)); } g.stroke(); } }
+      if (F) { for (const [c2, lw2, o] of [[hc, 0.06, 0], [hl, 0.025, 0.02]]) { g.strokeStyle = c2; g.lineWidth = lw2; g.beginPath(); for (const [x, e, y] of [[-0.3, -0.16, 0.86], [-0.14, 0.0, 0.78], [0.0, 0.1, 0.74], [0.12, 0.27, 0.79], [0.26, 0.42, 0.86]]) { g.moveTo(x + o, -h * (1.08 + v)); g.quadraticCurveTo(x - 0.03 + o, -h * 0.94, e + o, -h * y); } g.stroke(); } }
+      strand([[-w * 0.78, -h * 0.72, -w * 0.68, -h * 0.98, -w * 0.3, -h * 1.07], [-w * 0.98, -h * 0.15, -w * 1.02, -h * 0.5, -w * 0.86, -h * 0.78], [-w * 0.86, -h * 0.2, -w * 0.88, -h * 0.5, -w * 0.76, -h * 0.72]]); break; }
+    case 'wavy': { // paksu tumma tukka: jakaus, sivulle kammattu etutukka ja pulisongit
+      const v = V, F = L.fringe;
+      const top = [[-w * 1.0, h * 0.2], [-w * 1.12, -h * 0.05], [-w * 1.17 * v, -h * 0.42], [-w * 1.08 * v, -h * 0.82 * v], [-w * 0.78 * v, -h * 1.14 * v], [-w * 0.3, -h * 1.3 * v], [w * 0.2, -h * 1.33 * v], [w * 0.68 * v, -h * 1.17 * v], [w * 1.0 * v, -h * 0.84 * v], [w * 1.08, -h * 0.42], [w * 1.03, h * 0.04]];
+      const inn = [[w * 0.92, -h * 0.1], [w * 0.9, -h * 0.48], [w * 0.76, -h * 0.72], [w * 0.42, -h * 0.84], [w * 0.05, -h * 0.76], [-w * 0.35, -h * 0.62], [-w * 0.68, -h * 0.5], [-w * 0.8, -h * 0.2], [-w * 0.84, h * 0.16]];
+      smooth(g, [...top, ...inn]); g.fill(); ink(0.075);
+      if (F) for (const [c2, lw2] of [[INK, 0.13], [hc, 0.085]]) { g.strokeStyle = c2; g.lineWidth = lw2; g.beginPath(); for (const [x, y, dx, dy] of [[-0.5, 0.62, 0.17, 0.16], [-0.14, 0.72, 0.19, 0.15], [0.2, 0.8, 0.18, 0.12]]) { g.moveTo(w * x, -h * (y + 0.12)); g.quadraticCurveTo(w * (x - 0.03), -h * (y - dy), w * (x + dx), -h * (y - dy * 0.75)); } g.stroke(); }
+      if (F) { g.fillStyle = hc; ell(g, -w * 0.1, -h * 0.9, w * 0.6, h * 0.13, -0.16); g.fill(); }
+      g.lineWidth = 0.045; for (const [c2, o] of [[hl, 0], [hd, 0.07]]) { g.strokeStyle = c2; g.beginPath(); for (const [x1, y1, cx, cy, x2, y2] of [[-0.82, 0.62, -0.62, 1.1, 0.05, 1.14], [-0.55, 0.74, -0.2, 1.05, 0.42, 1.0], [-0.95, 0.2, -1.02, 0.6, -0.84, 0.86], [0.3, 1.18, 0.75, 1.08, 0.88, 0.72]]) { g.moveTo(w * x1 + o, -h * y1 + o); g.quadraticCurveTo(w * cx + o, -h * cy + o, w * x2 + o, -h * y2 + o); } g.stroke(); }
+      break; }
     case 'mohawk': g.beginPath(); g.moveTo(-w * 0.95, -h * 0.35); for (let i = 0; i <= 6; i++) { const a = Math.PI * (1.06 + i * 0.115), b = a + 0.17; g.lineTo(Math.cos(a) * w * 1.75 * V, Math.sin(a) * h * 1.75 * V); g.lineTo(Math.cos(b) * w * 1.18, Math.sin(b) * h * 1.18); } g.lineTo(w * 0.35, -h * 0.72); g.quadraticCurveTo(-w * 0.3, -h * 0.85, -w * 0.95, -h * 0.35); g.closePath(); g.fill(); ink(); break;
   }
   if (L.beard === 'full') { g.fillStyle = bc; smooth(g, [[-w * 0.92, h * 0.45], [-w * 0.35, h * 0.92], [0.12, h * 0.95], [w * 0.7, h * 0.85], [w * 0.95, h * 0.5], [w * 0.82, h * 1.02], [0.18, chinY + 0.26], [-w * 0.65, h * 1.05]]); g.fill(); ink(0.06); }
   if (L.headband) { g.save(); smooth(g, [[0, -h * 1.12], ...face.slice(1).map(([x, y]) => [x * 1.05, y])]); g.clip(); g.fillStyle = L.headband; g.strokeStyle = INK; g.lineWidth = 0.06; g.beginPath(); g.moveTo(-w * 1.2, -h * 0.42); g.quadraticCurveTo(0, -h * 0.66, w * 1.2, -h * 0.46); g.lineTo(w * 1.2, -h * 0.74); g.quadraticCurveTo(0, -h * 0.95, -w * 1.2, -h * 0.7); g.closePath(); g.fill(); g.stroke(); g.restore(); }
   if (L.glasses !== 'none') {
-    g.strokeStyle = L.glasses === 'sport' ? '#22252c' : '#5b3a1c'; g.lineWidth = L.glasses === 'sport' ? 0.12 : 0.07;
+    g.strokeStyle = L.glasses === 'sport' ? '#22252c' : L.glasses === 'slim' ? '#2c3338' : '#5b3a1c'; g.lineWidth = L.glasses === 'sport' ? 0.12 : 0.065;
     g.beginPath(); g.moveTo(-w, -h * 0.12); g.lineTo(k - 0.6 * L.eyeGap, ey); g.stroke();
-    for (const s of [-1, 1]) { g.beginPath(); g.roundRect(k + s * 0.37 * L.eyeGap - 0.27, ey - 0.25, 0.54, 0.5, 0.2); g.fillStyle = 'rgba(190,230,255,.25)'; g.fill(); g.stroke(); }
+    if (L.glasses === 'slim') { g.beginPath(); g.moveTo(k - 0.08, ey - 0.12); g.quadraticCurveTo(k, ey - 0.18, k + 0.08, ey - 0.12); g.stroke(); } // nenäsilta
+    for (const s of [-1, 1]) { g.beginPath(); if (L.glasses === 'slim') g.roundRect(k + s * 0.39 * L.eyeGap - 0.31, ey - 0.25, 0.62, 0.54, [0.1, 0.1, 0.24, 0.24]); else g.roundRect(k + s * 0.37 * L.eyeGap - 0.27, ey - 0.25, 0.54, 0.5, 0.2); g.fillStyle = L.glasses === 'slim' ? 'rgba(210,235,255,.1)' : 'rgba(190,230,255,.25)'; g.fill(); g.stroke(); }
   }
   return c;
+}
+
+// Näköisempi piirtotapa (look.fine): mantelisilmät, kulmat lähellä silmiä ja nenä sieraimineen
+function fineEyesNose(g, L, expr, { h, k, ey, skin }) {
+  const open = { sad: 0.55, effort: 0.55, yell: 1.35, happy: 0.75 }[expr] || 1, lift = expr === 'yell' ? 0.07 : 0;
+  for (const s of [-1, 1]) {
+    const x = k + s * 0.36 * L.eyeGap, a = 0.2 * L.eye * (s > 0 ? 0.92 : 1), b = 0.125 * L.eye * open;
+    const almond = () => { g.beginPath(); g.moveTo(x - a, ey + 0.015); g.bezierCurveTo(x - a * 0.5, ey - b * 1.35, x + a * 0.5, ey - b * 1.35, x + a, ey + 0.01); g.bezierCurveTo(x + a * 0.5, ey + b * 0.95, x - a * 0.5, ey + b * 0.95, x - a, ey + 0.015); g.closePath(); };
+    g.fillStyle = '#fbf6ee'; almond(); g.fill(); g.save(); g.clip();
+    g.fillStyle = L.eyeCol; ell(g, x + 0.03, ey - 0.005, 0.1 * L.eye, 0.1 * L.eye); g.fill(); g.lineWidth = 0.02; g.strokeStyle = shade(L.eyeCol, -0.5); g.stroke();
+    g.fillStyle = '#0c0808'; ell(g, x + 0.035, ey - 0.005, 0.048 * L.eye, 0.048 * L.eye); g.fill(); g.fillStyle = '#fff'; ell(g, x + 0.06, ey - 0.04, 0.024, 0.024); g.fill(); g.restore();
+    g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(x - a * 1.08, ey + 0.03); g.bezierCurveTo(x - a * 0.5, ey - b * 1.4, x + a * 0.5, ey - b * 1.4, x + a * 1.08, ey + 0.025); g.stroke();
+    g.strokeStyle = shade(skin, -0.42); g.lineWidth = 0.025; g.beginPath(); g.moveTo(x - a * 0.9, ey + 0.04); g.quadraticCurveTo(x, ey + b * 1.05, x + a * 0.9, ey + 0.04); g.stroke();
+    g.strokeStyle = shade(skin, -0.24); g.lineWidth = 0.028; g.beginPath(); g.moveTo(x - a * 0.8, ey - b * 0.95 - 0.02); g.quadraticCurveTo(x, ey - b * 1.55 - 0.04, x + a * 0.9, ey - b * 0.8 - 0.02); g.moveTo(x - a * 0.8, ey + b + 0.05); g.quadraticCurveTo(x, ey + b + 0.12, x + a * 0.8, ey + b + 0.04); g.stroke();
+    // kulmakarva: sisäpää paksumpi, ulkopää kapenee
+    const by = ey - 0.125 * L.eye - 0.12 - lift, tl = L.browTilt + (expr === 'effort' ? 0.3 : expr === 'sad' ? -0.35 : 0), X = (u) => x + s * u, Y = (u, d) => by - u * tl * 0.9 + d, t = 0.045 * L.brow;
+    g.fillStyle = L.browCol || shade(L.hairCol, -0.2); g.beginPath(); g.moveTo(X(-0.2), Y(-0.2, -t)); g.quadraticCurveTo(X(0.06), Y(0.06, -0.085 - t), X(0.27), Y(0.27, 0.03)); g.quadraticCurveTo(X(0.06), Y(0.06, -0.03 + t * 0.6), X(-0.2), Y(-0.2, t * 1.3)); g.closePath(); g.fill();
+  }
+  const ny = h * (0.31 + L.noseY), nw = 0.17 * L.noseW, x = k + 0.03, dk = shade(skin, -0.24), ln = shade(skin, -0.62);
+  g.fillStyle = dk; g.globalAlpha = 0.5; g.beginPath(); g.moveTo(k - 0.07, ey - 0.06); g.quadraticCurveTo(k - 0.03, ny - 0.2, x - nw, ny - 0.02); g.quadraticCurveTo(x - nw * 0.4, ny - 0.06, x - nw * 0.25, ny - 0.2); g.quadraticCurveTo(k + 0.02, ey + 0.1, k - 0.07, ey - 0.06); g.fill();
+  g.globalAlpha = 0.6; g.fillStyle = shade(skin, 0.35); ell(g, x + 0.035, ny - 0.07, 0.055 * L.nose, 0.05); g.fill(); g.globalAlpha = 1;
+  g.strokeStyle = ln; g.lineWidth = 0.045; g.beginPath(); g.moveTo(x - nw * 0.95, ny - 0.1); g.bezierCurveTo(x - nw * 1.35, ny - 0.02, x - nw * 1.15, ny + 0.08, x - nw * 0.7, ny + 0.05); g.quadraticCurveTo(x - nw * 0.3, ny + 0.06, x, ny + 0.1); g.quadraticCurveTo(x + nw * 0.35, ny + 0.06, x + nw * 0.75, ny + 0.05); g.bezierCurveTo(x + nw * 1.2, ny + 0.07, x + nw * 1.3, ny - 0.02, x + nw * 0.95, ny - 0.1); g.stroke();
+  g.fillStyle = ln; ell(g, x - nw * 0.5, ny + 0.035, 0.045, 0.024, -0.2); g.fill(); ell(g, x + nw * 0.5, ny + 0.035, 0.04, 0.022, 0.2); g.fill();
+  g.strokeStyle = shade(skin, -0.22); g.lineWidth = 0.03; g.beginPath(); g.moveTo(x - nw * 1.35, ny + 0.03); g.quadraticCurveTo(x - 0.42, ny + 0.14, x - 0.45, h * 0.6); g.moveTo(x + nw * 1.35, ny + 0.03); g.quadraticCurveTo(x + 0.4, ny + 0.14, x + 0.42, h * 0.58); g.stroke();
 }
 
 /* ---------- asennot ----------
  hy lantion korkeus, hx siirto, lean kallistus, tilt pään kallistus,
  f = kauempi jalka, n = lähempi jalka (x, korkeus, varpaiden kulma), a = kauempi käsi, b = lähempi käsi (olkapäästä) */
-const POSE = { hy: 0.84, hx: 0, lean: 0.08, tilt: 0, fx: 0.2, fy: 0, fr: 0, nx: -0.2, ny: 0, nr: 0, ax: 0.2, ay: 0.42, bx: 0.12, by: 0.48, rot: 0, sq: 1, th: 0, open: 0 };
+const POSE = { hy: 0.84, hx: 0, lean: 0.08, tilt: 0, fx: 0.2, fy: 0, fr: 0, nx: -0.2, ny: 0, nr: 0, ax: 0.2, ay: 0.42, bx: 0.12, by: 0.48, rot: 0, sq: 1, th: 0, open: 0, str: 0 };
 export const pose = (o) => ({ ...POSE, ...o });
 export function blend(a, b, k) { for (const i in b) a[i] += (b[i] - a[i]) * k; return a; }
 
@@ -150,20 +226,37 @@ export function poseFor(p, an, s) {
   const { sin, cos, PI } = Math, t = p.t, has = an.has, sp = an.speed, mv = p.moves || {};
   const twoUp = { ax: 0.24, ay: -0.63, bx: -0.04, by: -0.64 }; // kahden käden heitto
   const innocent = { ax: 0.5, ay: 0.52, bx: -0.66, by: 0.54, open: 1 }; // sormet auki, kädet suorina alaviistossa
+  const wide = { hy: 0.68, fx: 0.5, nx: -0.5, fr: -0.08, nr: 0.08, ax: 0.62, ay: 0.3, bx: -0.72, by: 0.34, open: 1 }; // leveä haara-asento, kämmenet auki
   switch (p.state) {
-    case 'shot': return p.vz > 0 || p.t < 0.1
+    case 'pivot': { // jäykkä käännös kolmella raskaalla tömähdyksellä, pallo tiukasti rinnalla ja kyynärpäät leveällä
+      const n = Math.min(2, Math.floor(t / PIVOT.stomp)), u = Math.min(1, t / PIVOT.stomp - n), k = Math.min(1, u / 0.55), up = sin(Math.min(1, u / 0.6) * PI);
+      const sq = [[1, 0.3], [0.3, -1], [-1, 1]][n], w = sq[0] + (sq[1] - sq[0]) * k;
+      return pose({ hy: 0.7 + 0.06 * up, lean: 0.12, tilt: -0.1, fx: 0.46, fy: 0.26 * up, fr: 0.1 * up, nx: -0.34, nr: 0.05, ax: 0.34, ay: 0.06, bx: 0.2, by: 0.1, sq: Math.abs(w) < 0.3 ? (w < 0 ? -0.3 : 0.3) : w }); }
+    case 'bumped': return pose({ hy: 0.8, lean: -0.42, tilt: 0.25, fx: 0.42, fy: 0.2 * Math.max(0, 1 - t * 4), fr: -0.3, nx: -0.12, ax: 0.5, ay: -0.3, bx: -0.35, by: -0.25, open: 1 });
+    case 'dip': return pose({ hy: 0.36 + 0.1 * Math.max(0, 1 - t / 0.12), hx: -0.14, lean: 0.62, tilt: -0.42, fx: 0.2, nx: -0.12, nr: 0.05, ax: 0.42, ay: 0.12, bx: 0.3, by: 0.16 }); // syväkyykky
+    case 'shot': if (mv.shot === 'squat') return p.vz > 0 || p.t < 0.1 // ponnistus suoraksi varpaista sormiin
+      ? pose({ hy: 1, lean: 0.02, tilt: -0.16, fx: 0.04, fy: -0.1, fr: 1.1, nx: -0.06, ny: -0.12, nr: 1.15, ax: 0.26, ay: -0.54, bx: 0.12, by: -0.56 })
+      : pose({ hy: 0.96, lean: -0.08, tilt: -0.12, fx: 0.1, fy: -0.04, fr: 0.8, nx: -0.08, ny: -0.02, nr: 0.9, ax: 0.28, ay: -0.56, bx: 0.1, by: -0.58 });
+      return p.vz > 0 || p.t < 0.1
       ? pose({ hy: 0.95, lean: -0.06, tilt: -0.12, fx: 0.12, fy: -0.06, fr: 0.6, nx: -0.1, ny: -0.12, nr: 0.7, ax: 0.26, ay: -0.5, bx: 0.12, by: -0.52 })
       : pose({ hy: 0.93, lean: -0.1, tilt: -0.1, fx: 0.16, fy: 0.02, fr: 0.4, nx: -0.08, ny: 0.05, nr: 0.5, ax: 0.28, ay: -0.52, bx: 0.1, by: -0.55 });
-    case 'layup': if (mv.knee) return pose({ hy: 0.97, lean: 0.02, tilt: -0.2, fx: -0.06, fy: -0.12, fr: 1, nx: 0.3, ny: 0.74, nr: 0.35, ...(mv.finish === 2 ? twoUp : { ax: 0.35, ay: 0.05, bx: 0.3, by: -0.6 }) });
+    case 'layup': if (mv.finish === 'hook') { const a = (0.62 + 1.12 * Math.min(1, t / HOOK_T)) * PI; // suora käsi kiertää alhaalta takaa sivukautta eteen
+      return pose({ hy: 0.95, lean: -0.1 + 0.25 * Math.min(1, t / HOOK_T), tilt: -0.15, fx: 0.24, fy: 0.3, fr: 0.2, nx: -0.14, ny: -0.1, nr: 0.9, ax: 0.42, ay: 0.02, bx: cos(a) * 0.66 - 0.05, by: sin(a) * 0.46, str: 1 }); }
+      if (mv.knee) return pose({ hy: 0.97, lean: 0.02, tilt: -0.2, fx: -0.06, fy: -0.12, fr: 1, nx: 0.3, ny: 0.74, nr: 0.35, ...(mv.finish === 2 ? twoUp : { ax: 0.35, ay: 0.05, bx: 0.3, by: -0.6 }) });
+      if (mv.finish === 'power') return pose({ hy: 0.95, lean: 0.06, tilt: -0.2, fx: 0.2, fy: -0.04, fr: 0.5, nx: -0.22, ny: -0.08, nr: 0.6, ...twoUp }); // jalat jäykkinä, molemmat kädet ylös
       return pose({ hy: 0.95, lean: 0.12, tilt: -0.2, fx: 0.22, fy: 0.42, fr: 0.2, nx: -0.18, ny: -0.1, nr: 0.9, ax: 0.35, ay: 0.05, bx: 0.3, by: -0.6 });
-    case 'follow': if (mv.finish === 2 && s.ball?.kind === 'layup' && s.ball.by === p.i) return pose({ hy: 0.95, tilt: -0.15, fx: -0.04, fy: -0.05, fr: 0.8, nx: 0.28, ny: 0.35, nr: 0.3, ...twoUp, open: 1 });
+    case 'follow': if (mv.finish === 'hook' && s.ball?.kind === 'layup' && s.ball.by === p.i) return pose({ hy: 0.94, lean: 0.18, tilt: -0.2, fx: 0.18, fy: 0.05, fr: 0.4, nx: -0.14, ny: 0.02, nr: 0.7, ax: 0.35, ay: 0.15, bx: 0.52, by: -0.2, str: 1, open: 1 });
+      if (mv.finish === 'power' && s.ball?.kind === 'layup' && s.ball.by === p.i) return pose({ hy: 0.94, tilt: -0.15, fx: 0.24, fr: 0.3, nx: -0.24, nr: 0.4, ...twoUp, open: 1 });
+      if (mv.finish === 2 && s.ball?.kind === 'layup' && s.ball.by === p.i) return pose({ hy: 0.95, tilt: -0.15, fx: -0.04, fy: -0.05, fr: 0.8, nx: 0.28, ny: 0.35, nr: 0.3, ...twoUp, open: 1 });
       return pose({ hy: 0.93, lean: 0, tilt: -0.1, fx: 0.14, fy: 0, fr: 0.5, nx: -0.12, ny: 0.02, nr: 0.6, ax: 0.32, ay: -0.2, bx: 0.38, by: -0.5 });
     case 'block': return pose({ hy: 0.97, lean: 0.05, tilt: -0.2, fx: 0.1, fy: -0.08, fr: 0.8, nx: -0.22, ny: 0.15, nr: 1, ax: 0.2, ay: -0.62, bx: 0.32, by: -0.58 });
     case 'passing': return pose({ hy: 0.8, lean: 0.25, fx: 0.32, nx: -0.28, nr: 0.3, ax: 0.62, ay: 0.02, bx: 0.6, by: 0.08 });
     case 'steal': return pose({ hy: 0.72, lean: 0.4, tilt: -0.2, fx: 0.42, nx: -0.32, nr: 0.4, ax: 0.35, ay: 0.4, bx: 0.66, by: 0.15 });
-    case 'thumb': return t < 0.26 ? pose({ hy: 0.74, lean: 0.38, tilt: -0.3, fx: 0.38, nx: -0.34, nr: 0.3, ax: -0.15, ay: 0.45, bx: 0.62, by: 0.3, th: 1 })
+    case 'thumb': return t < 0.2 ? pose({ hy: 0.82, lean: -0.02, tilt: -0.1, fx: 0.3, nx: -0.3, ax: -0.1, ay: 0.45, bx: 0.46, by: 0.36 - 0.28 * Math.min(1, t / 0.07), th: 1.3 * Math.min(1, Math.max(0, (t - 0.06) / 0.06)) }) // peukalo pystyyn
+      : t < 0.36 ? pose({ hy: 0.55, lean: 0.3, tilt: -0.35, fx: 0.36, nx: -0.4, nr: 0.4, ax: -0.25, ay: 0.38, bx: 0.6, by: 0.4, th: 1 }) // kyykkyyn
       : pose({ hy: 0.86, lean: -0.1, tilt: -0.35, ...innocent }); // enhän minä mitään
-    case 'poked': return pose({ hy: 0.97, lean: -0.22, tilt: -0.2, fx: 0.32, fy: 0.3, fr: -0.3, nx: -0.3, ny: 0.32, nr: 0.6, ax: 0.42, ay: -0.48, bx: -0.3, by: 0.3 });
+    case 'poked': if (has) return pose({ hy: 0.82, lean: 0.12, ax: 0.4, ay: 0.2, bx: 0.36, by: 0.24, fx: 0.32, nx: -0.32 });
+      return pose({ hy: 0.97, lean: -0.22, tilt: -0.2, fx: 0.32, fy: 0.3, fr: -0.3, nx: -0.3, ny: 0.32, nr: 0.6, ax: 0.42, ay: -0.48, bx: -0.3, by: 0.3 });
     case 'shove': return pose({ hy: 0.76, lean: 0.5, tilt: -0.35, fx: 0.42, nx: -0.45, nr: 0.7, ax: 0.62, ay: -0.02, bx: 0.64, by: 0.06 });
     case 'fallen': {
       const up = p.dur - t;
@@ -188,6 +281,13 @@ export function poseFor(p, an, s) {
   if (p.z > 0.02) return pose({ hy: 0.94, fx: 0.15, fr: 0.5, nx: -0.12, nr: 0.6, ax: 0.35, ay: 0, bx: 0.3, by: 0.1 });
   if (an.cheer) { const b = Math.abs(sin(an.time * 9)); return pose({ hy: 0.86 + b * 0.07, lean: -0.08, tilt: -0.15, ax: 0.15 + 0.1 * b, ay: -0.55, bx: an.cheer > 1 ? 0.3 : 0.1, by: an.cheer > 1 ? 0.0 : -0.6 }); }
   if (an.sad) return pose({ hy: 0.8, lean: 0.35, tilt: 0.4, ax: 0.1, ay: 0.55, bx: 0.05, by: 0.55 });
+  if (sp > 0.8 && mv.drive === 'tank') { // tankki: etukeno, matalat raskaat askeleet, vapaa käsi raivaa tietä
+    const f = an.phase * 0.8, fast = Math.min(1, sp / 6), m = has ? Math.max(0.35, p.mom || 0) : 0.2, st = 0.26 + 0.12 * fast;
+    const foot = (a) => [cos(a) * st + 0.02, Math.max(0, sin(a)) * (0.13 + 0.09 * fast), sin(a) > 0 && cos(a) < 0 ? 0.45 : 0], F = foot(f), N = foot(f + PI), thud = 0.045 * Math.abs(cos(f));
+    if (an.def && fast < 0.85) return pose({ ...wide, hy: 0.68 + 0.03 * cos(2 * f), lean: 0.1, tilt: -0.1, fx: 0.42 + 0.12 * cos(f), fy: Math.max(0, sin(f)) * 0.12, nx: -0.42 + 0.12 * cos(f), ny: Math.max(0, -sin(f)) * 0.12 });
+    return pose({ hy: 0.76 - thud, lean: 0.16 + 0.34 * m, tilt: 0.02 - 0.1 * m, fx: F[0], fy: F[1], fr: F[2], nx: N[0], ny: N[1], nr: N[2],
+      ax: has ? 0.5 : 0.22 + cos(f + PI) * 0.16, ay: has ? -0.04 + thud : 0.24, bx: has ? 0.32 : 0.1 + cos(f) * 0.16, by: has ? an.dribY : 0.26 });
+  }
   if (sp > 0.8) { // juoksu
     const f = an.phase, fast = Math.min(1, sp / 7.5), st = 0.24 + 0.24 * fast, lift = 0.14 + 0.26 * fast;
     const foot = (a) => [cos(a) * st - 0.05, Math.max(0, sin(a)) * lift + (cos(a) < -0.5 ? 0.05 : 0), sin(a) > 0 ? 0.9 * fast * (cos(a) < 0.3 ? 1 : 0) : -0.15];
@@ -198,6 +298,7 @@ export function poseFor(p, an, s) {
   const br = sin(an.time * 3 + p.i) * 0.012;
   if (has) return pose({ hy: 0.76 + br, lean: 0.22, tilt: -0.12, fx: 0.3, nx: -0.24, nr: 0.15, ax: 0.32, ay: 0.22, bx: 0.36, by: an.dribY });
   if (an.def && mv.guard === 'innocent') return pose({ hy: 0.79 + br * 2, lean: 0.06, tilt: -0.12, fx: 0.32, nx: -0.32, nr: 0.05, ...innocent });
+  if (an.def && mv.guard === 'wide') return pose({ ...wide, hy: 0.66 + br * 2, lean: 0.14, tilt: -0.12 });
   if (an.def) return pose({ hy: 0.72 + br * 2, lean: 0.28, tilt: -0.2, fx: 0.34, nx: -0.34, nr: 0.1, ax: 0.48, ay: -0.02, bx: 0.36, by: 0.22 });
   return pose({ hy: 0.83 + br, lean: 0.1, ax: 0.24, ay: 0.34, bx: 0.16, by: 0.42, fx: 0.2, nx: -0.2 });
 }
@@ -214,20 +315,20 @@ function taper(g, ax, ay, bx, by, ra, rb) {
   g.moveTo(ax + Math.cos(a + 1.571) * ra, ay + Math.sin(a + 1.571) * ra);
   g.arc(ax, ay, ra, a + 1.571, a - 1.571); g.arc(bx, by, rb, a - 1.571, a + 1.571); g.closePath();
 }
-function limb(g, segs, col, lw = 0.045) {
-  g.beginPath(); for (const q of segs) taper(g, ...q); g.lineWidth = lw; g.strokeStyle = INK; g.stroke(); g.fillStyle = col; g.fill();
+function limb(g, segs, col, lw = 0.045, blobs = []) { // blobs = lihakset: [x, y, rx, ry, kulma]
+  g.beginPath(); for (const q of segs) taper(g, ...q); for (const [x, y, rx, ry, r] of blobs) { g.moveTo(x + Math.cos(r) * rx, y + Math.sin(r) * rx); g.ellipse(x, y, rx, ry, r, 0, TAU); g.closePath(); } g.lineWidth = lw; g.strokeStyle = INK; g.stroke(); g.fillStyle = col; g.fill();
 }
 function shoe(g, x, y, r, L, dim) {
   g.save(); g.translate(x, y); g.rotate(r);
   g.beginPath(); if (L.hiTop) { g.moveTo(-0.075, -0.2); g.lineTo(0.055, -0.205); g.lineTo(0.06, -0.13); } else { g.moveTo(-0.1, -0.13); g.lineTo(0.05, -0.14); } g.quadraticCurveTo(0.12, -0.05, 0.2, -0.045); g.quadraticCurveTo(0.27, -0.02, 0.255, 0.05); g.lineTo(-0.11, 0.05); g.quadraticCurveTo(-0.14, -0.04, L.hiTop ? -0.075 : -0.1, L.hiTop ? -0.2 : -0.13); g.closePath();
   g.lineWidth = 0.045; g.strokeStyle = INK; g.stroke(); g.fillStyle = dim ? shade(L.shoes, -0.25) : L.shoes; g.fill();
-  g.fillStyle = L.shoes === '#ffffff' ? '#c9c4b8' : '#fff6e2'; g.fillRect(-0.115, 0.015, 0.365, 0.04);
-  g.strokeStyle = '#fff6e2'; g.lineWidth = 0.018; g.beginPath(); g.moveTo(0.02, -0.1); g.lineTo(0.09, -0.07); g.moveTo(0.05, -0.07); g.lineTo(0.12, -0.045); if (L.hiTop) { g.moveTo(0.0, -0.145); g.lineTo(0.06, -0.125); g.moveTo(-0.075, -0.165); g.lineTo(0.055, -0.17); } g.stroke();
+  const acc = L.shoes2 || '#fff6e2'; g.fillStyle = L.shoes2 || (L.shoes === '#ffffff' ? '#c9c4b8' : acc); g.fillRect(-0.115, 0.015, 0.365, 0.04);
+  g.strokeStyle = acc; g.lineWidth = 0.018; g.beginPath(); g.moveTo(0.02, -0.1); g.lineTo(0.09, -0.07); g.moveTo(0.05, -0.07); g.lineTo(0.12, -0.045); if (L.hiTop) { g.moveTo(0.0, -0.145); g.lineTo(0.06, -0.125); g.moveTo(-0.075, -0.165); g.lineTo(0.055, -0.17); } g.stroke();
   g.restore();
 }
 
 // ball: null | {x,y} paikallisissa koordinaateissa | 'hand' | 'both'
-export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = null, drawBall, flash = 0 } = {}) {
+export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = null, drawBall, flash = 0, poke = null } = {}) {
   const L = ch.look; if (L.smile && expr === 'calm') expr = 'happy';
   const H = L.height, bd = L.build, mus = L.muscle;
   const A = team.col, B = team.col2, trim = B, light = team.id === 'white';
@@ -241,29 +342,40 @@ export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = 
   const hipX = P.hx, hipY = -P.hy * H * (0.5 + 0.5 * L.legs) - 0.05;
   const cl = Math.cos(P.lean), sl = Math.sin(P.lean);
   const T = (x, y) => [hipX + x * cl - y * sl, hipY + x * sl + y * cl]; // vartalon paikallinen → hahmo
-  const [shx, shy] = T(0, -tor + 0.07), [sfx, sfy] = T(0.13 * bd, -tor + 0.08), [snx, sny] = T(-0.15 * bd, -tor + 0.08);
+  const [shx, shy] = T(0, -tor + 0.07), bk = L.bulk, so = 1 + 0.62 * bk, [sfx, sfy] = T(0.13 * bd * so, -tor + 0.08 + 0.03 * bk), [snx, sny] = T(-0.15 * bd * so, -tor + 0.08 + 0.03 * bk);
   const hand = (sx, sy, x, y) => ik(sx, sy, sx + x * H * L.arms, sy + y * H * L.arms, arm, arm, 1);
   const HF = hand(sfx, sfy, P.ax, P.ay), HN = hand(snx, sny, P.bx + 0.1, P.by);
+  if (poke) HN.splice(0, 4, ...ik(snx, sny, HN[2] + (poke.x - HN[2]) * poke.k, HN[3] + (poke.y - HN[3]) * poke.k, arm, arm, 1)); // käsi alas ja ylös
+  if (P.str > 0) { HN[0] += ((snx + HN[2]) / 2 - HN[0]) * P.str; HN[1] += ((sny + HN[3]) / 2 - HN[1]) * P.str; } // suora käsi, vaikka se osoittaisi katsojaan päin
 
   const drawArm = (sx, sy, q, dim) => {
     const s1 = dim ? skinD : skin, u = 0.078 * mus * (0.6 + 0.4 * bd), f = 0.056 * (0.5 + 0.5 * mus);
-    limb(g, [[sx, sy, q[0], q[1], u, u * 0.82], [q[0], q[1], q[2], q[3], u * 0.8, f]], s1);
+    if (bk) { // olkapää, hauis, ojentaja ja kyynärvarsi
+      const a1 = Math.atan2(q[1] - sy, q[0] - sx), a2 = Math.atan2(q[3] - q[1], q[2] - q[0]), n = [Math.sin(a1), -Math.cos(a1)], at = (t, o) => [sx + (q[0] - sx) * t + n[0] * o, sy + (q[1] - sy) * t + n[1] * o];
+      const bend = Math.min(1, Math.abs(Math.sin(a2 - a1))), bi = at(0.56, u * (0.3 + 0.22 * bend)), tr = at(0.5, -u * 0.36), fo = [q[0] + (q[2] - q[0]) * 0.32, q[1] + (q[3] - q[1]) * 0.32], de = at(0.04, 0);
+      limb(g, [[sx, sy, q[0], q[1], u, u * 0.72], [q[0], q[1], q[2], q[3], u * 0.72, f]], s1, 0.045, [[...de, u * 1.34, u * 1.22, a1], [...bi, arm * 0.36, u * (0.82 + 0.2 * bend), a1], [...tr, arm * 0.4, u * 0.72, a1], [...fo, arm * 0.38, u * 0.94, a2]]);
+      if (!flash) { g.save(); g.lineCap = 'round'; g.strokeStyle = shade(L.skin, dim ? -0.42 : -0.3); g.lineWidth = 0.022; g.beginPath();
+        const m = (t, o) => g.moveTo(...at(t, o)), c = (t1, o1, t2, o2) => g.quadraticCurveTo(...at(t1, o1), ...at(t2, o2));
+        m(0.3, u * 0.98); c(0.46, u * 0.1, 0.24, -u * 0.8); m(0.42, -u * 0.05); c(0.62, -u * 0.32, 0.88, u * 0.06); g.stroke();
+        if (!dim) { g.globalAlpha = 0.55; g.fillStyle = shade(L.skin, 0.32); const h1 = at(0.0, u * 0.45), h2 = at(0.56, u * 0.72); g.beginPath(); g.ellipse(...h1, u * 0.42, u * 0.24, a1, 0, TAU); g.fill(); g.beginPath(); g.ellipse(...h2, arm * 0.15, u * 0.17, a1, 0, TAU); g.fill(); } g.restore(); }
+    } else limb(g, [[sx, sy, q[0], q[1], u, u * 0.82], [q[0], q[1], q[2], q[3], u * 0.8, f]], s1);
     if (L.sleeve && !dim) limb(g, [[q[0], q[1], q[2], q[3], u * 0.86, f * 1.08]], L.sleeve, 0.03);
     if (L.wrist) { const wx = q[2] + (q[0] - q[2]) * 0.16, wy = q[3] + (q[1] - q[3]) * 0.16, vx = q[2] + (q[0] - q[2]) * 0.34, vy = q[3] + (q[1] - q[3]) * 0.34; limb(g, [[wx, wy, vx, vy, f * 1.15, f * 1.2]], L.wrist, 0.03); }
     const a = Math.atan2(q[3] - q[1], q[2] - q[0]);
     g.save(); g.translate(q[2], q[3]); g.rotate(a);
-    if (!dim && P.th > 0.5) { g.beginPath(); g.roundRect(0.08, -0.035, 0.17, 0.07, 0.035); g.lineWidth = 0.04; g.strokeStyle = INK; g.stroke(); g.fillStyle = s1; g.fill(); } // peukalo
+    if (!dim && P.th > 0.15) { g.save(); g.rotate(-1.571 - a); g.beginPath(); g.roundRect(0.0, -0.05, 0.07 + 0.11 * P.th, 0.1, 0.05); g.lineWidth = 0.04; g.strokeStyle = INK; g.stroke(); g.fillStyle = s1; g.fill(); g.restore(); } // peukalo osoittaa aina ylös
     if (P.open > 0.5) { // avoin kämmen: neljä sormea harallaan ja peukalo
       g.beginPath(); for (const [r, l] of [[-0.5, 0.15], [-0.17, 0.18], [0.16, 0.175], [0.48, 0.145]]) taper(g, 0.05, r * 0.09, 0.05 + Math.cos(r) * l, Math.sin(r) * l, 0.024, 0.021);
       taper(g, 0.02, 0.03, 0.035, 0.145, 0.027, 0.023); g.lineWidth = 0.036; g.strokeStyle = INK; g.stroke(); g.fillStyle = s1; g.fill();
       g.beginPath(); g.ellipse(0.045, 0, 0.075, 0.07, 0, 0, TAU); g.fill(); g.restore(); return; }
-    g.beginPath(); g.ellipse(0.045, 0, 0.085, 0.068, 0, 0, TAU); g.moveTo(0.05, 0.06); g.ellipse(0.045, 0.065, 0.055, 0.026, 0.5, 0, TAU); g.lineWidth = 0.04; g.strokeStyle = INK; g.stroke(); g.fillStyle = s1; g.fill(); g.restore();
+    g.beginPath(); g.ellipse(0.045, 0, 0.085, 0.068, 0, 0, TAU); g.moveTo(0.05, 0.06); g.ellipse(0.045, 0.065, 0.055, 0.026, 0.5, 0, TAU); g.lineWidth = 0.04; g.strokeStyle = INK; g.stroke(); g.fillStyle = s1; g.fill(); if (!dim && P.th > 0.15) { g.lineWidth = 0.02; g.beginPath(); for (const y of [-0.025, 0.005, 0.035]) { g.moveTo(0.075, y); g.lineTo(0.12, y); } g.stroke(); } g.restore();
   };
   const kneeUp = P.ny > 0.5; // nostettu polvi piirtyy mahan eteen
   const drawLeg = (ox, fx, fy, fr, dim) => {
     const hx = hipX + ox, ax = fx * H, ay = -fy * H - 0.09, q = ik(hx, hipY, ax, ay, leg, leg, -1);
     const s1 = dim ? skinD : skin, th = 0.1 * bd * (0.6 + 0.4 * mus), cf = 0.072 * (0.5 + 0.5 * mus);
-    limb(g, [[hx, hipY, q[0], q[1], th, 0.075], [q[0], q[1], q[2], q[3], cf, 0.045]], s1);
+    const ca = Math.atan2(q[3] - q[1], q[2] - q[0]);
+    limb(g, [[hx, hipY, q[0], q[1], th, 0.075 + 0.03 * bk], [q[0], q[1], q[2], q[3], cf, 0.045]], s1, 0.045, bk ? [[q[0] + (q[2] - q[0]) * 0.34 + Math.sin(ca) * -0.045, q[1] + (q[3] - q[1]) * 0.34 + Math.cos(ca) * 0.045, leg * 0.3, 0.088, ca]] : []); // pohje
     const sx = q[2] + (q[0] - q[2]) * 0.42, sy = q[3] + (q[1] - q[3]) * 0.42; // sukka
     limb(g, [[q[2], q[3], sx, sy, 0.052, 0.066]], dim ? shade(L.socks, -0.2) : L.socks, 0.035);
     g.strokeStyle = light ? B : A; g.lineWidth = 0.022; const ex = q[2] + (sx - q[2]) * 0.8, ey = q[3] + (sy - q[3]) * 0.8, n = Math.atan2(sy - q[3], sx - q[2]) + 1.571; g.beginPath(); g.moveTo(ex + Math.cos(n) * 0.06, ey + Math.sin(n) * 0.06); g.lineTo(ex - Math.cos(n) * 0.06, ey - Math.sin(n) * 0.06); g.stroke();
@@ -286,14 +398,17 @@ export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = 
   g.save(); g.translate(hipX, hipY); g.rotate(P.lean);
   const sw = 0.235 * bd * (0.7 + 0.3 * mus), ww = 0.175 * bd, be = L.belly * 0.2, gu = L.gut;
   // kaula
-  g.beginPath(); taper(g, 0.03, -tor - 0.1, 0.0, -tor + 0.08, 0.085 * (0.5 + 0.5 * mus), 0.11 * bd); g.lineWidth = 0.045; g.strokeStyle = INK; g.stroke(); g.fillStyle = skinD; g.fill();
-  const body = gu ? [[-sw * 0.55, -tor], [-sw * 1.02, -tor + 0.1], [-sw * 0.98, -tor * 0.55], [-ww * 1.12, -tor * 0.2], [-ww * 1.05, 0.04], [ww * 0.2, 0.07 + 0.07 * gu], [ww * 0.95 + 0.07 * gu, 0.02 + 0.05 * gu], [ww * 1.05 + 0.18 * gu, -tor * 0.2], [ww * 1.05 + 0.16 * gu, -tor * 0.42], [sw * 0.98 + 0.02 * gu, -tor * 0.72], [sw * 0.92, -tor + 0.09], [sw * 0.55, -tor]] : [[-sw * 0.55, -tor], [-sw * 1.02, -tor + 0.1], [-sw * 0.92, -tor * 0.55], [-ww * 1.05, 0.03], [0, 0.07], [ww * 1.05, 0.03], [ww * 1.02 + be, -tor * 0.32], [sw * 0.95 + be * 0.5, -tor * 0.62], [sw * 0.95, -tor + 0.1], [sw * 0.55, -tor]];
+  if (bk) { g.beginPath(); g.moveTo(-sw * 0.98, -tor + 0.1); g.quadraticCurveTo(-sw * 0.5, -tor - 0.03, -0.07, -tor - 0.17 * bk - L.neck); g.lineTo(0.13, -tor - 0.17 * bk - L.neck); g.quadraticCurveTo(sw * 0.5, -tor - 0.03, sw * 0.96, -tor + 0.1); g.closePath(); g.lineWidth = 0.05; g.strokeStyle = INK; g.stroke(); g.fillStyle = skinD; g.fill(); } // epäkkäät
+  g.beginPath(); taper(g, 0.03, -tor - 0.1 - L.neck, 0.0, -tor + 0.08, 0.085 * (0.5 + 0.5 * mus), 0.11 * bd); g.lineWidth = 0.045; g.strokeStyle = INK; g.stroke(); g.fillStyle = skinD; g.fill();
+  const body = gu ? [[-sw * 0.55, -tor], [-sw * 1.02, -tor + 0.1], [-sw * 0.98, -tor * 0.55], [-ww * 1.12, -tor * 0.2], [-ww * 1.05, 0.04], [ww * 0.2, 0.07 + 0.07 * gu], [ww * 0.95 + 0.07 * gu, 0.02 + 0.05 * gu], [ww * 1.05 + 0.18 * gu, -tor * 0.2], [ww * 1.05 + 0.16 * gu, -tor * 0.42], [sw * 0.98 + 0.02 * gu, -tor * 0.72], [sw * 0.92, -tor + 0.09], [sw * 0.55, -tor]] : [[-sw * 0.55, -tor], [-sw * 1.02, -tor + 0.1], [-sw * 0.92, -tor * 0.55], [-ww * 1.05, 0.03], [0, 0.07], [ww * 1.05, 0.03], [ww * 1.02 + be, -tor * 0.32], [sw * 0.95 + be * 0.5 + 0.04 * bk, -tor * 0.62], [sw * 0.95, -tor + 0.1], [sw * 0.55, -tor]];
   smooth(g, body); g.lineWidth = 0.05; g.strokeStyle = INK; g.stroke(); g.fillStyle = cloth; g.fill();
   g.save(); smooth(g, body); g.clip();
   g.fillStyle = clothD; g.globalAlpha = 0.75; g.fillRect(-sw * 1.2, -tor, sw * 0.42, tor + 0.1); g.fillRect(-1, -0.05, 2, 0.02); g.globalAlpha = 1;
   if (gu) { // mahan pyöreys: varjo alla ja valo päällä
     g.fillStyle = clothD; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(-ww * 1.2, -tor * 0.02); g.quadraticCurveTo(ww * 0.7, 0.06, ww + 0.2 * gu, -tor * 0.26); g.lineTo(1, 0.3); g.lineTo(-1, 0.3); g.fill();
     g.globalAlpha = light ? 0.7 : 0.13; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(ww * 0.75 + 0.05 * gu, -tor * 0.27, 0.085, 0.05, -0.5, 0, TAU); g.fill(); g.globalAlpha = 1; }
+  if (bk) { // rintalihakset paidan läpi
+    g.fillStyle = clothD; g.globalAlpha = light ? 0.75 : 0.6; g.beginPath(); g.moveTo(-sw * 0.72, -tor * 0.62); g.quadraticCurveTo(-sw * 0.3, -tor * 0.46, 0.05, -tor * 0.6); g.quadraticCurveTo(sw * 0.5, -tor * 0.45, sw * 0.98, -tor * 0.66); g.quadraticCurveTo(sw * 0.5, -tor * 0.55, 0.05, -tor * 0.68); g.quadraticCurveTo(-sw * 0.3, -tor * 0.56, -sw * 0.72, -tor * 0.62); g.fill(); g.globalAlpha = 1; }
   g.strokeStyle = trim; g.lineWidth = 0.03; g.beginPath(); g.moveTo(-sw * 0.72, -tor * 0.7); g.lineTo(-ww * 0.72, 0.1); g.stroke();
   g.fillStyle = skin; g.beginPath(); g.ellipse(0.03, -tor - 0.0, sw * 0.5, 0.12, 0, 0, TAU); g.fill(); g.lineWidth = 0.035; g.strokeStyle = trim; g.stroke();
   g.restore();
@@ -301,7 +416,7 @@ export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = 
   if (!flash) { g.save(); g.translate(0.045 + be * 0.4 + gu * 0.02, -tor * (0.45 + 0.1 * gu)); g.scale(flip, 1); g.font = '400 ' + (0.27 * (0.7 + 0.3 * bd)) + 'px "Bowlby One",Impact,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = B; g.strokeStyle = shade(A, -0.55); g.lineWidth = 0.03; if (!light) g.strokeText(ch.num, 0, 0); g.fillText(ch.num, 0, 0); g.restore(); }
   // pää
   const R = 0.262 * L.head * (0.55 + 0.45 * H);
-  g.translate(0.045, -tor - R * 0.98); g.rotate(P.tilt - P.lean * 0.7);
+  g.translate(0.045, -tor - L.neck - R * 0.98); g.rotate(P.tilt - P.lean * 0.7);
   if (L.headImg) { const q = R * 3; g.drawImage(L.headImg, -q / 2, -q / 2, q, q); }
   else { const q = R * 4.4; g.drawImage(headSprite(L, expr), -q / 2, -q / 2, q, q); }
   g.restore();
@@ -315,6 +430,6 @@ export function drawCharacter(g, ch, team, P, { expr = 'calm', face = 1, ball = 
   if (bp && drawBall) drawBall(bp[0], bp[1]);
   // olkain ja lähikäsi
   drawArm(snx, sny, HN, false);
-  g.beginPath(); g.moveTo(...T(-sw * 0.5, -tor + 0.015)); g.lineTo(...T(-sw * 0.62, -tor + 0.09)); g.lineWidth = 0.07; g.strokeStyle = cloth; g.stroke();
+  if (!bk) { g.beginPath(); g.moveTo(...T(-sw * 0.5, -tor + 0.015)); g.lineTo(...T(-sw * 0.62, -tor + 0.09)); g.lineWidth = 0.07; g.strokeStyle = cloth; g.stroke(); }
   g.restore();
 }

@@ -1,5 +1,5 @@
 // Kenttä, yleisö, kamera ja tehosteet. Lukee pelin tilaa, ei koskaan muuta sitä.
-import { C, clamp, hyp, sideOf, mateOf, apexT } from './sim.js';
+import { C, clamp, hyp, sideOf, mateOf, apexT, THUMB } from './sim.js';
 import { TUNE } from './tuning.js';
 import { drawCharacter, poseFor, pose, blend, shade } from './rig.js';
 
@@ -39,7 +39,8 @@ export class Renderer {
           this.rim[side] = 1.6; this.shake = 0.55 + 0.35 * (e.far || 0); this.flash = 0.5;
           this.sparks(side * C.hoopX, C.hoopY - 0.2, C.rimZ, 22, ['#fff', '#ffe14a', col]);
           this.call(e.alley ? 'ALLEY-OOP!' : (e.far > 0.75 ? ['JÄRKYTTÄVÄ!', 'LENTOKONE!', 'HUIKEA!'] : ['JYSÄYTYS!', 'DONKKI!', 'PAM!'])[(s.t * 7 | 0) % 3], '#fff', 1);
-        } else if (e.pts === 3) this.call(e.d > 9 ? 'KAUKAA!' : 'KOLMONEN!', '#ffe14a', 0.9);
+        } else if (e.kind === 'layup' && p.moves?.finish === 'hook') this.call('KOUKKU!', '#fff', 0.75, 0.9);
+        else if (e.pts === 3) this.call(e.d > 9 ? 'KAUKAA!' : 'KOLMONEN!', '#ffe14a', 0.9);
         const w = this.proj(side * C.hoopX, C.hoopY, C.rimZ);
         this.parts.push({ txt: '+' + e.pts, x: side * (C.hoopX - 0.9), y: C.hoopY, z: C.rimZ + 0.5, vx: 0, vy: 0, vz: 1.2, g: 0, life: 1.1, t: 0, col });
         if (e.hot === 'warm') this.call(this.names[e.i].toUpperCase() + ' KUUMENEE', '#ffb02e', 0.6, 1.2, 0.5, this.chars[e.i].short + ' KUUMENEE');
@@ -48,8 +49,10 @@ export class Renderer {
       }
       case 'block': this.call('TORJUNTA!', '#fff', 0.85); this.shake = 0.3; this.hype = 0.9; this.sparks(s.ball.x, s.ball.y, s.ball.z, 12, ['#fff', col]); break;
       case 'steal': if (mine || e.inter) this.call(e.inter ? 'KATKO!' : 'RIISTO!', '#fff', 0.6, 0.7); break;
-      case 'thumb': { const q = s.p[e.to]; this.call('PEUKALO!', '#ffe14a', 0.85, 1); this.call('TUOMARI EI NÄHNYT', '#fff', 0.45, 1.2, 0.95); this.sparks(q.x, q.y, 1, 8, ['#fff', '#ffe14a']); this.hype = 0.8; break; }
+      case 'thumb': { this.call('PEUKALO!', '#ffe14a', 0.85, 1); this.calls.at(-1).low = 1; this.call('TUOMARI EI NÄHNYT', '#fff', 0.45, 1.2, 0.95); this.hype = 0.8; break; }
       case 'shove': { const q = s.p[e.to]; this.shake = 0.28 * e.pow; this.sparks(q.x, q.y, 1.2, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 5); this.hype = Math.max(this.hype, 0.6); break; }
+      case 'stomp': this.shake = Math.max(this.shake, e.hit ? 0.34 : 0.24); this.puff(p.x + p.face * 0.4, p.y, 5); if (e.hit) this.sparks(p.x, p.y, 1, 5, ['#fff', '#ffe14a']); if (e.n === 1 && mine) this.call('PIVOT!', '#ffe14a', 0.6, 0.8); break;
+      case 'bump': { const q = s.p[e.to]; this.shake = 0.32; this.sparks((p.x + q.x) / 2, q.y, 1.3, 9, ['#fff', '#ffe14a']); this.puff(q.x, q.y, 4); this.call(e.wall ? 'KUIN SEINÄÄN!' : 'JYRÄ!', '#fff', 0.7, 0.8); this.hype = Math.max(this.hype, 0.6); break; }
       case 'poster': this.shake = 0.35; this.sparks(p.x, p.y, p.z + 1, 8, ['#fff']); break;
       case 'ankle': this.call('NILKAT MENI!', '#fff', 0.7); break;
       case 'violation': this.call('AIKA LOPPUI', '#ff6b5a', 0.6); break;
@@ -64,7 +67,7 @@ export class Renderer {
 
   /* ---------- kuva ---------- */
   // prev/alpha: edellisen askeleen paikat, joilla liike pehmennetään näytön virkistystaajuudelle
-  draw(s, prev, al, dt, { demo = false } = {}) {
+  draw(s, prev, al, dt, { demo = false, raw = dt } = {}) {
     const { g, W, H } = this; this.time += dt; this.s = s;
     const L = (a, b) => a + (b - a) * al;
     const pp = s.p.map((p, i) => ({ x: L(prev.p[i][0], p.x), y: L(prev.p[i][1], p.y), z: L(prev.p[i][2], p.z) }));
@@ -82,7 +85,16 @@ export class Renderer {
     const dunking = o && o.state === 'dunk';
     cm.up += (clamp((top - 3.35) * 0.155 * H, 0, 0.42 * H) - cm.up) * (1 - Math.exp(-dt * 7));
     cm.zoom += ((dunking ? 1.09 : 1) - cm.zoom) * (1 - Math.exp(-dt * 5));
-    this.f = 2.85 * H * cm.zoom;
+    // peukalokikan lähikuva: kamera hyppää kaksikkoon oikeassa ajassa, vaikka peli on hidastettu
+    const tp = demo ? null : s.p.find((p) => p.state === 'thumb' && p.t < THUMB.hit + 0.24);
+    cm.cine = (cm.cine || 0) + ((tp ? (tp.t < THUMB.aim ? 0.9 : 0.4) : 0) - (cm.cine || 0)) * (1 - Math.exp(-raw * 7)); if (cm.cine < 0.01) cm.cine = 0;
+    if (tp) cm.duo = [tp.i, tp.on];
+    const c0 = { x: cm.x, up: cm.up };
+    this.f = 2.85 * H * cm.zoom * (1 + 0.95 * cm.cine);
+    if (cm.cine) {
+      const a = pp[cm.duo[0]], v = pp[cm.duo[1]]; cm.x += ((a.x + v.x) / 2 - cm.x) * cm.cine; cm.up = 0; this.sx = this.sy = 0;
+      const y = this.proj(cm.x, a.y, 1.3)[1]; cm.up = c0.up + (H * 0.52 - y - c0.up) * cm.cine;
+    }
     this.shake = Math.max(0, this.shake - dt * 1.7); const sh = this.shake * this.shake * H * 0.07;
     this.sx = Math.sin(this.time * 71) * sh; this.sy = Math.cos(this.time * 83) * sh;
     this.hype += ((s.phase === 'over' ? 0.9 : 0.25 + clamp(Math.abs(b.x) / 30, 0, 0.3)) - this.hype) * dt * 0.7;
@@ -98,15 +110,23 @@ export class Renderer {
     this.particles(dt, true); // liekit pelaajien taakse
     // piirtojärjestys syvyyden mukaan
     const items = [];
-    for (const p of s.p) items.push([p.state === 'hang' || p.state === 'dunk' ? 3.5 : pp[p.i].y, () => this.player(s, p, pp[p.i], dt)]);
+    const duo = cm.cine ? cm.duo : [];
+    for (const p of s.p) if (!duo.includes(p.i)) items.push([p.state === 'hang' || p.state === 'dunk' ? 3.5 : pp[p.i].y, () => this.player(s, p, pp[p.i], dt)]);
     for (const sd of [-1, 1]) items.push([4.45, () => this.hoopBack(sd)], [3.62, () => this.hoopFront(sd)]);
     if (!o) items.push([s.ball.state === 'dead' && b.z > 2 ? 4 : b.y, () => this.freeBall(s, b)]);
     items.sort((a, c) => c[0] - a[0]); for (const it of items) it[1]();
+    if (cm.cine) { // muu kenttä himmenee, kaksikko päällimmäiseksi
+      g.fillStyle = `rgba(8,14,18,${0.55 * cm.cine})`; g.fillRect(0, 0, W, H);
+      for (const i of [duo[1], duo[0]]) this.player(s, s.p[i], pp[i], dt);
+      if (!o) this.freeBall(s, b);
+      this.burst(s.p[duo[0]], pp[duo[0]]);
+    }
 
     this.particles(dt, false);
     for (const k of [1, -1]) { this.net[k] = Math.max(0, this.net[k] - dt * 1.8); this.rim[k] = Math.max(0, this.rim[k] - dt * 2.2); }
     if (this.flash > 0) { g.fillStyle = `rgba(255,250,235,${this.flash * 0.5})`; g.fillRect(0, 0, W, H); this.flash = Math.max(0, this.flash - dt * 3); }
-    if (!demo) this.pointers(s, pp);
+    if (!demo && !cm.cine) this.pointers(s, pp);
+    cm.x = c0.x; cm.up = c0.up;
   }
 
   arena() {
@@ -183,8 +203,8 @@ export class Renderer {
     const { g, W, H } = this, p = s.p[s.ctrl], q = pp[s.ctrl], H1 = 2.25 * this.chars[s.ctrl].look.height;
     const [x, y, k] = this.proj(q.x, q.y, q.z + H1 + 0.12);
     // heiton ajoitusmittari
-    if (p.state === 'shot' && s.ball.owner === p.i) {
-      const T = apexT(p), u = clamp(p.t / (T * 2), 0, 1), bw = k * 1.25, bh = Math.max(7, k * 0.15), bx = x + k * 0.75, by = y + k * 0.35;
+    if ((p.state === 'shot' || p.state === 'dip') && s.ball.owner === p.i) {
+      const T = apexT(p), u = p.state === 'dip' ? 0 : clamp(p.t / (T * 2), 0, 1), bw = k * 1.25, bh = Math.max(7, k * 0.15), bx = x + k * 0.75, by = y + k * 0.35;
       g.save(); g.translate(bx, by); g.fillStyle = INK; g.fillRect(-3, -3, bh + 6, bw + 6); g.fillStyle = '#7f3428'; g.fillRect(0, 0, bh, bw);
       g.fillStyle = '#ffc52e'; g.fillRect(0, bw * 0.28, bh, bw * 0.44); g.fillStyle = '#4fd36b'; g.fillRect(0, bw * 0.43, bh, bw * 0.14);
       g.fillStyle = '#fff'; g.fillRect(-5, bw * (1 - u) - 2, bh + 10, 4); g.restore();
@@ -212,13 +232,13 @@ export class Renderer {
         const f = v > 1 ? 2.5 + v * 0.12 : 2; const o = an.drib; an.drib = (an.drib + dt * f) % 1; if (o < 0.5 && an.drib >= 0.5) this.onDribble();
         const u = Math.abs(an.drib * 2 - 1), h = 0.17 + (0.8 * H - 0.17) * (1 - (1 - u) * (1 - u) * 1) ; an.dribY = 0.3 + 0.2 * (1 - u);
         ball = { x: 0.5 + v * 0.02, y: -h };
-      } else ball = p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' && p.moves?.finish !== 2 ? 'hand' : 'both';
+      } else ball = p.state === 'dunk' && p.dk.kind !== 'twohand' && p.dk.kind !== 'spin' && p.dk.kind !== 'heli' ? 'hand' : p.state === 'layup' && p.moves?.finish !== 2 && p.moves?.finish !== 'power' ? 'hand' : 'both';
     } else an.dribY = 0.4;
-    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked'].includes(p.state);
+    const fastPose = ['dunk', 'spin', 'steal', 'shove', 'passing', 'shot', 'block', 'thumb', 'poked', 'dip', 'pivot', 'bumped'].includes(p.state) || (p.state === 'layup' && p.moves?.finish === 'hook');
     const T = poseFor(p, an, s), weak = p.moves?.hand && (p.moves?.hand === 'R') !== (p.face > 0) && (has || p.state === 'follow'); // kuljettava käsi onkin kauempi
     if (weak && p.state !== 'shot' && ball !== 'both' && !(p.state === 'follow' && p.moves.finish === 2)) { [T.ax, T.bx, T.ay, T.by] = [T.bx, T.ax, T.by, T.ay]; if (ball === 'hand') ball = 'far'; }
     const sq = T.sq, rot = T.rot;
-    blend(an.P, T, 1 - Math.exp(-dt * (fastPose ? 26 : an.speed > 0.8 && p.state === 'move' ? 30 : 15)));
+    blend(an.P, T, 1 - Math.exp(-dt * (p.state === 'thumb' || p.state === 'poked' ? 70 : fastPose ? 26 : an.speed > 0.8 && p.state === 'move' ? 30 : 15)));
     an.P.sq = sq; if (p.state === 'dunk') an.P.rot = rot;
 
     const [x, y, k] = this.proj(q.x, q.y, q.z);
@@ -226,9 +246,14 @@ export class Renderer {
     if (p.fire && Math.random() < dt * 50) this.flame(q, 0.5 + Math.random() * 1.4);
     if (p.boost && Math.random() < dt * 22) this.puff(q.x - p.face * 0.2, q.y, 1);
     if (p.state === 'dunk' && p.dk.far > 0.4) this.ghost(x, y, k, p, an, ch, team);
-    const st = p.state, expr = st === 'poked' ? 'yell' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost ? 'effort' : 'calm';
+    const st = p.state, tt = st === 'thumb' ? p.t : -1, expr = st === 'poked' ? (has ? 'calm' : 'yell') : tt >= 0 ? 'happy' : st === 'bumped' ? 'yell' : st === 'dip' || st === 'pivot' || (p.mom > 0.35 && has) ? 'effort' : st === 'fallen' ? 'sad' : st === 'dunk' || st === 'hang' ? (st === 'hang' ? 'yell' : 'effort') : st === 'shove' || st === 'block' || st === 'steal' ? 'effort' : an.cheer ? 'happy' : an.sad ? 'sad' : p.boost ? 'effort' : 'calm';
     g.save(); g.translate(x, y); g.scale(k, k);
-    drawCharacter(g, ch, team, an.P, { expr, face: p.face, ball, drawBall: (bx, by) => { if (p.fire) this.fireGlow(bx, by); g.save(); g.translate(bx, by); g.rotate(an.time * 6 * (ball && ball.x ? 1 : 0)); g.drawImage(this.balls, -0.185, -0.185, 0.37, 0.37); g.restore(); } });
+    let poke = null;
+    if (tt >= THUMB.aim && tt < THUMB.hit + 0.06) { // hidas tökkäys alhaalta ylös
+      const u = clamp((tt - THUMB.aim) / (THUMB.hit - THUMB.aim), 0, 1);
+      poke = { k: Math.min(1, u * 2.5), x: 0.8 - 0.04, y: -(0.3 + 0.32 * clamp(u * 2 - 1, 0, 1)) * this.chars[p.on].look.height };
+    }
+    drawCharacter(g, ch, team, an.P, { poke, expr, face: p.face, ball, drawBall: (bx, by) => { if (p.fire) this.fireGlow(bx, by); g.save(); g.translate(bx, by); g.rotate(an.time * 6 * (ball && ball.x ? 1 : 0)); g.drawImage(this.balls, -0.185, -0.185, 0.37, 0.37); g.restore(); } });
     g.restore();
   }
   ghost(x, y, k, p, an, ch, team) { // vauhtiviivat donkkiin
@@ -238,6 +263,13 @@ export class Renderer {
   flame(q, z) { this.parts.push({ flame: 1, x: q.x + (Math.random() - 0.5) * 0.7, y: q.y + 0.1, z: q.z + z, vx: 0, vy: 0, vz: 2.2, g: 0, life: 0.45, t: 0, r: 0.17 }); }
   fireGlow(x, y) { const { g } = this; g.save(); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 3; i++) { g.fillStyle = ['rgba(255,60,0,.45)', 'rgba(255,140,0,.5)', 'rgba(255,230,90,.5)'][i]; g.beginPath(); g.arc(x - 0.03 * i, y - 0.05, 0.36 - i * 0.07 + Math.sin(this.time * 40 + i) * 0.03, 0, TAU); g.fill(); } g.restore(); }
 
+  burst(p, q) { // sarjakuvan osumatähti peittää itse osuman
+    const t = p.t - THUMB.hit + 0.025; if (p.state !== 'thumb' || t < 0 || t > 0.22) return;
+    const { g } = this, [x, y, k] = this.proj(q.x + p.face * 0.8, q.y, 0.85), R = k * 0.62 * Math.min(1, 0.55 + t * 14) * (1 - Math.max(0, t - 0.17) * 12);
+    g.save(); g.translate(x, y); g.rotate(-0.12); g.lineJoin = 'round';
+    for (const [m, c] of [[1, '#ff7a1a'], [0.78, '#ffe14a'], [0.56, '#fff']]) { g.beginPath(); for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, r = R * m * (i % 2 ? 0.62 : 1 + 0.14 * ((i * 5) % 3 - 1)); g.lineTo(Math.cos(a) * r * 1.2, Math.sin(a) * r); } g.closePath(); if (m === 1) { g.lineWidth = k * 0.07; g.strokeStyle = INK; g.stroke(); } g.fillStyle = c; g.fill(); }
+    g.font = `400 ${R * 0.5}px ${DISPLAY}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = R * 0.12; g.strokeStyle = INK; g.strokeText('YLLÄRI!', 0, 0); g.fillStyle = '#ff5a2b'; g.fillText('YLLÄRI!', 0, 0); g.restore();
+  }
   freeBall(s, b) {
     const { g } = this, [x, y, k] = this.proj(b.x, b.y, b.z), B = s.ball;
     if (B.state === 'shot' || B.state === 'pass') this.trail.push([b.x, b.y, b.z, 1]);
@@ -307,7 +339,7 @@ export class Renderer {
       if (c.delay > 0) { c.delay -= dt; continue; } c.t += dt; if (c.t > c.dur) continue;
       const inn = Math.min(1, c.t / 0.13), out = Math.min(1, (c.dur - c.t) / 0.2), k = inn < 1 ? 2.2 - 1.2 * inn : 1 + 0.03 * Math.sin(c.t * 20) * (1 - c.t);
       let fs = 62 * u * c.size; g.font = `400 ${fs}px ${DISPLAY}`; let tw = g.measureText(c.txt).width; if (c.alt && tw > W * 1.1) { c.txt = c.alt; c.alt = null; tw = g.measureText(c.txt).width; } if (tw > W * 0.86) fs *= W * 0.86 / tw;
-      g.save(); g.globalAlpha = Math.min(inn, out); g.translate(cx, H * 0.3); g.transform(k, -0.05 * k, -0.12 * k, k, 0, 0); g.font = `400 ${fs}px ${DISPLAY}`; g.textAlign = 'center';
+      g.save(); g.globalAlpha = Math.min(inn, out); g.translate(cx, H * (c.low ? 0.86 : 0.3)); g.transform(k, -0.05 * k, -0.12 * k, k, 0, 0); g.font = `400 ${fs}px ${DISPLAY}`; g.textAlign = 'center';
       g.fillStyle = '#d8332a'; g.strokeStyle = INK; g.lineWidth = fs * 0.24; g.strokeText(c.txt, 0, fs * 0.06); g.fillText(c.txt, 0, fs * 0.07); g.fillStyle = c.col; g.fillText(c.txt, 0, 0); g.restore();
     }
     this.calls = this.calls.filter((c) => c.t < c.dur);
